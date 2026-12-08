@@ -189,6 +189,23 @@ describe("t-digest", () => {
     expect(tdApproxEqual(tdAdd(tdEmpty(), xs), tdAdd(tdEmpty(), ys))).toBe(false);
   });
 
+  it("has monotone quantiles, so every digest equals itself", () => {
+    // Regression: interpolating 0.1667 -> 1 rounded to 1.0000000000000002, above the next mean (1).
+    fc.assert(
+      fc.property(sampled(tdigest()), sampled(tdigest()), (a, b) => {
+        const d = tdigest().combine(a, b);
+        let prev = Number.NEGATIVE_INFINITY;
+        for (let i = 0; i <= 500; i++) {
+          const v = tdQuantile(d, i / 500);
+          if (v < prev) return false;
+          prev = v;
+        }
+        return tdApproxEqual(d, d);
+      }),
+      { numRuns: RUNS },
+    );
+  });
+
   it("states its rank tolerance", () => {
     expect(tdRankTolerance(100)).toBeCloseTo(0.0314, 3);
   });

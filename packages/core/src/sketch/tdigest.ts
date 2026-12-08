@@ -113,7 +113,13 @@ export function tdAdd(d: TDigest, values: readonly number[]): TDigest {
   };
 }
 
-/** Estimated value at quantile q in [0, 1]. */
+/** Interpolate from x to y, clamped to [x, y]: rounding must never overshoot, or quantiles stop being monotone. */
+function lerp(x: number, y: number, f: number): number {
+  const v = x + (y - x) * f;
+  return v < x ? x : v > y ? y : v;
+}
+
+/** Estimated value at quantile q in [0, 1]. Monotone in q. */
 export function tdQuantile(d: TDigest, q: number): number {
   if (d.n === 0) return Number.NaN;
   if (q <= 0) return d.min;
@@ -123,14 +129,12 @@ export function tdQuantile(d: TDigest, q: number): number {
   const w0 = d.weights[0] as number;
   if (t < w0 / 2) {
     if (w0 === 1) return d.min;
-    return d.min + ((d.means[0] as number) - d.min) * (t / (w0 / 2));
+    return lerp(d.min, d.means[0] as number, t / (w0 / 2));
   }
   const wl = d.weights[last] as number;
   if (t > d.n - wl / 2) {
     if (wl === 1) return d.max;
-    return (
-      (d.means[last] as number) + (d.max - (d.means[last] as number)) * ((t - (d.n - wl / 2)) / (wl / 2))
-    );
+    return lerp(d.means[last] as number, d.max, (t - (d.n - wl / 2)) / (wl / 2));
   }
   let cum = w0 / 2;
   for (let i = 0; i < last; i++) {
@@ -143,7 +147,7 @@ export function tdQuantile(d: TDigest, q: number): number {
       // Singleton neighbours are exact points: do not interpolate between their halves.
       if (wi === 1 && t - cum < 0.5) return mi;
       if (wj === 1 && cum + step - t <= 0.5) return mj;
-      return mi + ((mj - mi) * (t - cum)) / step;
+      return lerp(mi, mj, (t - cum) / step);
     }
     cum += step;
   }
