@@ -158,6 +158,9 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
           `${rule.match}: batch operator "${op.name}" must be commutative and idempotent, because a batch window has no order and may repeat items`,
         );
       }
+      if (!Array.isArray(op.lift(["1"]))) {
+        throw new RuleError(`${rule.match}: batch operator "${op.name}" must merge into a list of ids`);
+      }
       if (!(rule.batch.windowMs >= 0)) throw new RuleError(`${rule.match}: windowMs must be >= 0`);
       batch = {
         ...rule.batch,

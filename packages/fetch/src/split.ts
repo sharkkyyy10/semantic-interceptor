@@ -1,0 +1,65 @@
+/** Every value of a list parameter: comma lists and repeated keys, trimmed, empty and duplicate values dropped. */
+export function listParam(url: URL, name: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of url.searchParams.getAll(name)) {
+    for (const piece of raw.split(",")) {
+      const v = piece.trim();
+      if (v && !seen.has(v)) {
+        seen.add(v);
+        out.push(v);
+      }
+    }
+  }
+  return out;
+}
+
+/** A copy of `url` with the list parameter replaced. */
+export function withParam(
+  url: URL,
+  name: string,
+  values: readonly string[],
+  encode: "comma" | "repeat",
+): URL {
+  const u = new URL(url.href);
+  u.searchParams.delete(name);
+  if (encode === "comma") u.searchParams.set(name, values.join(","));
+  else for (const v of values) u.searchParams.append(name, v);
+  return u;
+}
+
+/** A copy of `url` without the parameter, with the remaining parameters sorted (a stable grouping key). */
+export function withoutParam(url: URL, name: string): string {
+  const u = new URL(url.href);
+  u.searchParams.delete(name);
+  u.searchParams.sort();
+  u.hash = "";
+  return u.href;
+}
+
+/** Split for array responses: keep items whose `field` (as a string) was requested. */
+export function splitById(field = "id"): (response: unknown, ids: readonly string[]) => unknown {
+  return (response, ids) => {
+    if (!Array.isArray(response)) throw new TypeError("splitById expects a JSON array response");
+    const want = new Set(ids);
+    return response.filter(
+      (item) =>
+        item !== null &&
+        typeof item === "object" &&
+        want.has(String((item as Record<string, unknown>)[field])),
+    );
+  };
+}
+
+/** Split for object responses keyed by id: keep the requested keys. */
+export function splitByKey(): (response: unknown, ids: readonly string[]) => unknown {
+  return (response, ids) => {
+    if (response === null || typeof response !== "object" || Array.isArray(response)) {
+      throw new TypeError("splitByKey expects a JSON object response");
+    }
+    const src = response as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const id of ids) if (Object.hasOwn(src, id)) out[id] = src[id];
+    return out;
+  };
+}
