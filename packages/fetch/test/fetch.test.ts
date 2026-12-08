@@ -288,6 +288,28 @@ describe("non-idempotent methods", () => {
   });
 });
 
+describe("split helpers", () => {
+  it("splitById restores the caller's order by default", () => {
+    const merged = [{ id: 1 }, { id: 2 }, { id: 5 }];
+    expect(splitById()(merged, ["5", "1"])).toEqual([{ id: 5 }, { id: 1 }]);
+    expect(splitById("id", { order: "response" })(merged, ["5", "1"])).toEqual([{ id: 1 }, { id: 5 }]);
+  });
+
+  it("matches a direct request in any order through a batch", async () => {
+    const { clock, f } = setup();
+    const direct = mockApi();
+    const ps = [f("/api/items?ids=5,2"), f("/api/items?ids=9,1,2")];
+    await clock.advance(8);
+    const got = await Promise.all((await Promise.all(ps)).map((r) => r.json()));
+    const want = await Promise.all(
+      ["5,2", "9,1,2"].map(async (ids) =>
+        (await direct.fetch(`https://api.test/api/items?ids=${ids}`)).json(),
+      ),
+    );
+    expect(got).toEqual(want);
+  });
+});
+
 describe("passthrough", () => {
   it("leaves requests no rule matches untouched", async () => {
     const { api, f } = setup();

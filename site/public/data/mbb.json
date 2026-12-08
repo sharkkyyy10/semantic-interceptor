@@ -10,23 +10,100 @@
       "method": "ours",
       "points": [
         {
-          "budget": 6000,
+          "budget": 90201.2,
           "quality": 1,
           "ci_low": 1,
           "ci_high": 1,
-          "n": 1000
+          "n": 10000,
+          "requests_per_1000": 20,
+          "p50_ms": 58.88,
+          "p95_ms": 70.09,
+          "window_ms": 32
+        },
+        {
+          "budget": 108732.8,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 30,
+          "p50_ms": 45.05,
+          "p95_ms": 51.84,
+          "window_ms": 16
+        },
+        {
+          "budget": 134686,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 49.9,
+          "p50_ms": 38.32,
+          "p95_ms": 42.3,
+          "window_ms": 8
+        },
+        {
+          "budget": 166764.6,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 80,
+          "p50_ms": 35.51,
+          "p95_ms": 38.78,
+          "window_ms": 4
+        },
+        {
+          "budget": 213076.6,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 132.3,
+          "p50_ms": 44.77,
+          "p95_ms": 58.38,
+          "window_ms": 2
+        },
+        {
+          "budget": 262268,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 193.2,
+          "p50_ms": 51.69,
+          "p95_ms": 83.62,
+          "window_ms": 1
         }
       ]
     },
     {
-      "method": "baseline:none",
+      "method": "baseline:no-interceptor",
       "points": [
         {
-          "budget": 120000,
+          "budget": 833494,
           "quality": 1,
           "ci_low": 1,
           "ci_high": 1,
-          "n": 1000
+          "n": 10000,
+          "requests_per_1000": 1000,
+          "p50_ms": 257.65,
+          "p95_ms": 458.7
+        }
+      ]
+    },
+    {
+      "method": "baseline:dedupe-only",
+      "points": [
+        {
+          "budget": 775951.7,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 922.6,
+          "p50_ms": 227.44,
+          "p95_ms": 426.63
         }
       ]
     }
@@ -37,5 +114,6 @@
     "seed": 1234,
     "mode": "full"
   },
-  "generated_by": "npm run bench -- --full --out results/mbb.json"
+  "generated_by": "npm run bench -- --full --out results/mbb.json",
+  "notes": "Budget is network bytes (request and response, headers included) per 1,000 component mounts on a simulated HTTP/1.1 API (6 connections, 30 ms RTT). Quality is the fraction of mounts whose parsed response equals the direct, unmerged answer. Points of 'ours' are batch windows (window_ms). Seeds: 1234, 1235, 1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243"
 }

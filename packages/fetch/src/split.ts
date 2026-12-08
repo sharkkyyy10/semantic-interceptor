@@ -37,17 +37,36 @@ export function withoutParam(url: URL, name: string): string {
   return u.href;
 }
 
-/** Split for array responses: keep items whose `field` (as a string) was requested. */
-export function splitById(field = "id"): (response: unknown, ids: readonly string[]) => unknown {
+/**
+ * Split for array responses of items with an id field. With `order: "request"` (the default) the
+ * caller gets its items in the order it asked for them, which is what an API that answers in
+ * request order would have returned; with `order: "response"` they keep the merged response's order.
+ */
+export function splitById(
+  field = "id",
+  options: { order?: "request" | "response" } = {},
+): (response: unknown, ids: readonly string[]) => unknown {
+  const order = options.order ?? "request";
   return (response, ids) => {
     if (!Array.isArray(response)) throw new TypeError("splitById expects a JSON array response");
     const want = new Set(ids);
-    return response.filter(
-      (item) =>
-        item !== null &&
-        typeof item === "object" &&
-        want.has(String((item as Record<string, unknown>)[field])),
-    );
+    const keyOf = (item: unknown): string | undefined =>
+      item !== null && typeof item === "object"
+        ? String((item as Record<string, unknown>)[field])
+        : undefined;
+    const picked = response.filter((item) => {
+      const k = keyOf(item);
+      return k !== undefined && want.has(k);
+    });
+    if (order === "response") return picked;
+    const byId = new Map<string, unknown[]>();
+    for (const item of picked) {
+      const k = keyOf(item) as string;
+      const list = byId.get(k) ?? [];
+      list.push(item);
+      byId.set(k, list);
+    }
+    return ids.flatMap((id) => byId.get(id) ?? []);
   };
 }
 
