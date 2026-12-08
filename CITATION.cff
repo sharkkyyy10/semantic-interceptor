@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Semantic Interceptor: one merge algebra for request coalescing, telemetry batching and UI-state batching"
+authors:
+  - alias: sharkkyyy10
+type: software
+version: 0.1.0
+date-released: "2026-12-08"
+license: MIT
+repository-code: "https://github.com/sharkkyyy10/semantic-interceptor"
+keywords:
+  - request coalescing
+  - monoid
+  - property-based testing
+  - telemetry
+  - HyperLogLog
+  - t-digest

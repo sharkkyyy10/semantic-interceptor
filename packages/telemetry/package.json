@@ -1,0 +1,32 @@
+{
+  "name": "@semantic-interceptor/telemetry",
+  "version": "0.1.0",
+  "description": "Telemetry batcher that folds events into mergeable summaries.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sharkkyyy10/semantic-interceptor.git",
+    "directory": "packages/telemetry"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@semantic-interceptor/core": "0.1.0"
+  }
+}

@@ -1,0 +1,78 @@
+:root {
+  --paper: #fbfaf6;
+  --ink: #1f2328;
+  --grid: #e6e2d8;
+  --accent: #c2410c;
+  --muted: #57606a;
+  --serif: "Newsreader", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s6: 48px;
+  --s8: 64px;
+  --t-sm: 0.8rem;
+  --t-base: 1rem;
+  --t-md: 1.25rem;
+  --t-lg: 1.563rem;
+  --t-xl: 1.953rem;
+  --t-xxl: 2.441rem;
+  --t-hero: 3.052rem;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.5;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: var(--s4) var(--s2) var(--s8);
+}
+h1 {
+  font-size: var(--t-hero);
+  line-height: 1.1;
+  margin: 0 0 var(--s2);
+}
+h2 {
+  font-size: var(--t-xl);
+  margin: var(--s6) 0 var(--s2);
+}
+.mono {
+  font-family: var(--mono);
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: var(--s2);
+  top: var(--s2);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+button {
+  font: inherit;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 4px;
+  cursor: pointer;
+}
+button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}

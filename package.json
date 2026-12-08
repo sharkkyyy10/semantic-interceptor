@@ -1,0 +1,37 @@
+{
+  "name": "semantic-interceptor-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/fetch",
+    "packages/telemetry",
+    "packages/state",
+    "packages/react",
+    "site"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "biome check . && tsc -b && vitest run && npm run build -w site && npm run e2e -w site",
+    "bench": "tsx --conditions=source bench/run.ts",
+    "build": "tsc -b && npm run build -w site",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "fast-check": "4.11.0",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
