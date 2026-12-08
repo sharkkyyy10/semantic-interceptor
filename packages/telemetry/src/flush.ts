@@ -1,4 +1,4 @@
-import type { AnyOperator, CompiledRules, Json } from "@semantic-interceptor/core";
+import { type AnyOperator, type CompiledRules, getOwn, type Json, setOwn } from "@semantic-interceptor/core";
 
 /** One folded group in a payload: an event type (and optional key) with a value per field. */
 export interface PayloadBatch {
@@ -18,12 +18,24 @@ export interface Payload {
   readonly raw: readonly Json[];
 }
 
+/** JSON has no infinities: numbers that are not finite travel as `{ "$num": "Infinity" }`. */
 export function encodeField(op: AnyOperator, value: unknown): Json {
-  return op.encode ? op.encode(value) : (value as Json);
+  if (op.encode) return op.encode(value);
+  if (typeof value === "number" && !Number.isFinite(value)) return { $num: String(value) };
+  return value as Json;
 }
 
 export function decodeField(op: AnyOperator, json: Json): unknown {
-  return op.decode ? op.decode(json) : json;
+  if (op.decode) return op.decode(json);
+  if (
+    json !== null &&
+    typeof json === "object" &&
+    !Array.isArray(json) &&
+    typeof getOwn(json, "$num") === "string"
+  ) {
+    return Number(getOwn(json, "$num"));
+  }
+  return json;
 }
 
 /** A decoded batch: carrier values, ready to merge or finalize. */
@@ -34,7 +46,9 @@ export interface Summary {
   readonly values: Map<string, unknown>;
 }
 
-const groupKey = (event: string, key?: string): string => `${event}\u0000${key ?? ""}`;
+/** Group id: an undefined key and an empty-string key are different groups. */
+export const groupKey = (event: string, key?: string): string =>
+  JSON.stringify(key === undefined ? [event] : [event, key]);
 
 /**
  * Merge payloads (from any number of flushes or clients) into one summary per event and key.
@@ -55,7 +69,7 @@ export function mergePayloads(rules: CompiledRules, payloads: readonly Payload[]
       }
       s.n += b.n;
       for (const [field, op] of rule.fields) {
-        const enc = b.fields[field];
+        const enc = getOwn(b.fields, field) as Json | undefined;
         if (enc === undefined) continue;
         const v = decodeField(op, enc);
         s.values.set(field, s.values.has(field) ? op.combine(s.values.get(field), v) : v);
@@ -72,7 +86,7 @@ export function finalizeSummary(rules: CompiledRules, s: Summary): Record<string
   for (const [field, op] of rule?.fields ?? []) {
     if (!s.values.has(field)) continue;
     const v = s.values.get(field);
-    o[field] = op.finalize ? op.finalize(v) : v;
+    setOwn(o, field, op.finalize ? op.finalize(v) : v);
   }
   return o;
 }

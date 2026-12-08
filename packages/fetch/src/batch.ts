@@ -14,20 +14,22 @@ export class BatchSplitError extends Error {
 interface Member {
   readonly ids: readonly string[];
   readonly url: URL;
-  readonly resolve: (res: Response) => void;
-  readonly reject: (err: unknown) => void;
+  readonly init: RequestInit;
+  resolve: (res: Response) => void;
+  reject: (err: unknown) => void;
   done: boolean;
   detach?: () => void;
 }
 
 interface Window {
   readonly template: URL;
-  readonly init: RequestInit;
   readonly method: string;
   readonly members: Member[];
   acc: readonly unknown[];
   timer: unknown;
-  /** Set once the merged request is out; aborted when every caller has aborted. */
+  /** True once the window has been flushed (its request is out or nobody was left). */
+  closed: boolean;
+  /** Set once the request is out; aborted when every caller has aborted. */
   controller?: AbortController;
 }
 
@@ -42,6 +44,9 @@ export type BatchObserver = (info: {
   readonly merged: unknown;
   readonly sent: string;
 }) => void;
+
+/** Statuses whose responses must not carry a body (Fetch standard). */
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 
 /**
  * Collects compatible requests for `windowMs`, merges their id lists through the rule's operator,
@@ -63,6 +68,12 @@ export class Batcher {
     ) => Promise<Response>,
   ) {}
 
+  private mergedOf(members: readonly Member[]): readonly unknown[] {
+    let acc = this.spec.op.identity as readonly unknown[];
+    for (const m of members) acc = this.spec.op.combine(acc, this.spec.op.lift(m.ids)) as readonly unknown[];
+    return acc;
+  }
+
   fetch(
     key: string,
     req: { method: string; url: URL; init: RequestInit },
@@ -70,6 +81,18 @@ export class Batcher {
     signal?: AbortSignal | null,
   ): Promise<Response> {
     if (signal?.aborted) return Promise.reject(abortReason(signal));
+    const m: Member = {
+      ids,
+      url: req.url,
+      init: req.init,
+      resolve: () => undefined,
+      reject: () => undefined,
+      done: false,
+    };
+    const promise = new Promise<Response>((resolve, reject) => {
+      m.resolve = resolve;
+      m.reject = reject;
+    });
     const lifted = this.spec.op.lift(ids) as readonly unknown[];
     let win = this.windows.get(key);
     if (win) {
@@ -81,60 +104,56 @@ export class Batcher {
         win.acc = merged;
       }
     }
+    let fresh: Window | undefined;
     if (!win) {
-      const fresh: Window = {
-        template: req.url,
-        init: req.init,
-        method: req.method,
-        members: [],
-        acc: lifted,
-        timer: 0,
-      };
-      fresh.timer = this.env.setTimeout(() => this.flush(key, fresh), this.spec.windowMs);
+      fresh = { template: req.url, method: req.method, members: [], acc: lifted, timer: 0, closed: false };
       this.windows.set(key, fresh);
       win = fresh;
     }
     const w = win;
-    return new Promise<Response>((resolve, reject) => {
-      const m: Member = { ids, url: req.url, resolve, reject, done: false };
-      w.members.push(m);
-      if (signal) {
-        const onAbort = (): void => {
-          if (m.done) return;
-          m.done = true;
-          reject(abortReason(signal));
-          // The others are unaffected. Once the request is out, abort it only if nobody is left.
-          if (w.controller && w.members.every((x) => x.done)) {
-            w.controller.abort(new DOMException("every caller aborted", "AbortError"));
-          }
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-        m.detach = () => signal.removeEventListener("abort", onAbort);
-      }
-    });
+    // Join before the timer exists, so even a synchronous timer sees this member.
+    w.members.push(m);
+    if (signal) {
+      const onAbort = (): void => {
+        if (m.done) return;
+        m.done = true;
+        m.reject(abortReason(signal));
+        if (!w.closed) {
+          // Still collecting: the aborted ids no longer count toward maxSize.
+          w.acc = this.mergedOf(w.members.filter((x) => !x.done));
+        } else if (w.controller && w.members.every((x) => x.done)) {
+          w.controller.abort(new DOMException("every caller aborted", "AbortError"));
+        }
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      m.detach = () => signal.removeEventListener("abort", onAbort);
+    }
+    if (fresh) {
+      const f = fresh;
+      f.timer = this.env.setTimeout(() => this.flush(key, f), this.spec.windowMs);
+    }
+    return promise;
   }
 
   private flush(key: string, win: Window): void {
+    if (win.closed) return;
+    win.closed = true;
     if (this.windows.get(key) === win) this.windows.delete(key);
     this.env.clearTimeout(win.timer);
     const live = win.members.filter((m) => !m.done);
     if (live.length === 0) return;
+    win.controller = new AbortController();
     if (live.length === 1) {
       const only = live[0] as Member;
-      // Nothing to merge: send the caller's own request untouched.
-      win.controller = new AbortController();
-      this.sendOne(only.url, win.init, win.method, win.controller.signal).then(
+      // Nothing to merge: send the caller's own request, with its own options, untouched.
+      this.sendOne(only.url, only.init, win.method, win.controller.signal).then(
         (res) => this.finish(only, res),
         (err) => this.finish(only, undefined, err),
       );
       return;
     }
-    // Recompute the merged list from the callers still waiting.
-    let acc = this.spec.op.identity as readonly unknown[];
-    for (const m of live) acc = this.spec.op.combine(acc, this.spec.op.lift(m.ids)) as readonly unknown[];
+    const acc = this.mergedOf(live);
     const url = withParam(win.template, this.spec.param, acc.map(String), this.spec.encode);
-    const controller = new AbortController();
-    win.controller = controller;
     const rec: ProvenanceRecord = {
       groupId: nextGroupId(),
       kind: "batch",
@@ -144,8 +163,11 @@ export class Batcher {
       at: this.env.now(),
     };
     this.env.stats.batched += live.length;
-    this.sendOne(url, win.init, win.method, controller.signal).then(
-      (res) => this.distribute(live, res, rec),
+    this.sendOne(url, (live[0] as Member).init, win.method, win.controller.signal).then(
+      (res) =>
+        this.distribute(live, res, rec).catch((err: unknown) => {
+          for (const m of live) this.finish(m, undefined, err);
+        }),
       (err) => {
         for (const m of live) this.finish(m, undefined, err);
       },
@@ -161,19 +183,15 @@ export class Batcher {
   }
 
   private async distribute(live: Member[], res: Response, rec: ProvenanceRecord): Promise<void> {
-    let body: ArrayBuffer;
-    try {
-      body = await res.arrayBuffer();
-    } catch (err) {
-      for (const m of live) this.finish(m, undefined, err);
-      return;
-    }
+    const body = await res.arrayBuffer();
     const headers = new Headers(res.headers);
     headers.delete("content-length");
     headers.delete("content-encoding");
     const init = { status: res.status, statusText: res.statusText, headers };
-    if (!res.ok) {
-      for (const m of live) this.finish(m, tagResponse(new Response(body.slice(0), init), rec));
+    if (!res.ok || NULL_BODY.has(res.status)) {
+      const nullBody = NULL_BODY.has(res.status);
+      for (const m of live)
+        this.finish(m, tagResponse(new Response(nullBody ? null : body.slice(0), init), rec));
       this.env.onProvenance?.(rec);
       return;
     }

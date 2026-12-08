@@ -7,8 +7,9 @@ import {
   foldInputs,
   type Json,
   type RulesConfig,
+  setOwn,
 } from "@semantic-interceptor/core";
-import { encodeField, type Payload, type PayloadBatch } from "./flush";
+import { encodeField, groupKey, type Payload, type PayloadBatch } from "./flush";
 import type { Transport } from "./transport";
 
 /** A telemetry event: a type plus fields. */
@@ -43,6 +44,8 @@ interface FieldAcc {
   readonly op: AnyOperator;
   acc: unknown;
   buffer: unknown[];
+  /** Inputs folded so far; fields that saw none are left out of the payload. */
+  inputs: number;
 }
 
 interface Group {
@@ -108,14 +111,16 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
       raw.push(JSON.parse(JSON.stringify(event)) as Json);
     } else {
       const key = rule.rule.by ? rule.rule.by(event) : undefined;
-      const id = `${event.type}\u0000${key ?? ""}`;
+      const id = groupKey(event.type, key);
       let g = groups.get(id);
       if (!g) {
         g = {
           rule,
           key,
           n: 0,
-          fields: new Map(rule.fields.map(([name, op]) => [name, { op, acc: op.identity, buffer: [] }])),
+          fields: new Map(
+            rule.fields.map(([name, op]) => [name, { op, acc: op.identity, buffer: [], inputs: 0 }]),
+          ),
         };
         groups.set(id, g);
       }
@@ -125,6 +130,7 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
         const v = event[name];
         if (!isCount && (v === undefined || v === null)) continue;
         f.buffer.push(v);
+        f.inputs += 1;
         if (f.buffer.length >= chunk) drain(f);
       }
     }
@@ -138,7 +144,7 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
       const fields: Record<string, Json> = {};
       for (const [name, f] of g.fields) {
         drain(f);
-        fields[name] = encodeField(f.op, f.acc);
+        if (f.inputs > 0) setOwn(fields, name, encodeField(f.op, f.acc));
       }
       batches.push({
         event: g.rule.rule.event,

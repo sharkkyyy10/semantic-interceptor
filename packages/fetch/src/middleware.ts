@@ -108,11 +108,15 @@ export function createInterceptor(
       stats.network += 1;
       return baseFetch(isRequest ? input : url.href, init);
     }
-    const headers = new Headers(isRequest ? input.headers : undefined);
-    new Headers(init?.headers).forEach((v, k) => {
-      headers.set(k, v);
-    });
-    const reqInit: RequestInit = { headers, ...(init?.credentials ? { credentials: init.credentials } : {}) };
+    // As in fetch(request, init): init.headers, when given, replaces the request's headers.
+    const headers = new Headers(
+      init?.headers !== undefined ? init.headers : isRequest ? input.headers : undefined,
+    );
+    const reqInit: RequestInit = { headers };
+    for (const k of REQUEST_OPTIONS) {
+      const v = init?.[k] ?? (isRequest ? input[k] : undefined);
+      if (v !== undefined && v !== "") (reqInit as Record<string, unknown>)[k] = v;
+    }
     const signal = init?.signal ?? (isRequest ? input.signal : null);
     const c = rt.compiled;
     if (rt.batcher && c.batch) {
@@ -120,7 +124,7 @@ export function createInterceptor(
       if (ids.length > 0) {
         const userKey = c.rule.key ? c.rule.key(url) : "";
         // The safe grouping key always applies; a rule's key can only split groups further.
-        const key = `${userKey}\n${method} ${withoutParam(url, c.batch.param)}\n${varyKey(headers, c.vary)}`;
+        const key = `${userKey}\n${method} ${withoutParam(url, c.batch.param)}\n${varyKey(headers, c.vary, reqInit)}`;
         return rt.batcher.fetch(key, { method, url, init: reqInit }, ids, signal);
       }
     }
@@ -138,12 +142,26 @@ export function createInterceptor(
   return Object.assign(intercepted, { stats, rules: compiled, base: baseFetch });
 }
 
-function varyKey(headers: Headers, vary: readonly string[]): string {
-  return vary.map((h) => `${h}:${headers.get(h) ?? ""}`).join("\n");
+/** Request options that change what a request means; requests differing in any of them never merge. */
+const REQUEST_OPTIONS = [
+  "credentials",
+  "cache",
+  "mode",
+  "redirect",
+  "integrity",
+  "referrer",
+  "referrerPolicy",
+] as const;
+
+function varyKey(headers: Headers, vary: readonly string[], init: RequestInit = {}): string {
+  const opts = REQUEST_OPTIONS.map((k) => `${k}=${String((init as Record<string, unknown>)[k] ?? "")}`).join(
+    "&",
+  );
+  return `${vary.map((h) => `${h}:${headers.get(h) ?? ""}`).join("\n")}\n${opts}`;
 }
 
 function dedupeKey(method: string, url: URL, init: RequestInit, vary: readonly string[]): string {
   const u = new URL(url.href);
   u.hash = "";
-  return `${method} ${u.href}\n${varyKey(new Headers(init.headers), vary)}`;
+  return `${method} ${u.href}\n${varyKey(new Headers(init.headers), vary, init)}`;
 }

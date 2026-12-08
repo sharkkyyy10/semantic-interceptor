@@ -207,34 +207,34 @@
       {
         "scheduler": "sync",
         "seconds": 3,
-        "updates": 2828,
-        "renders": 2827,
-        "frames": 3,
-        "droppedFrames": 177,
-        "longestFrameMs": 2732.49999999553,
-        "updatesPerSecond": 943
+        "updates": 16183,
+        "renders": 16182,
+        "frames": 4,
+        "droppedFrames": 176,
+        "longestFrameMs": 1483.3,
+        "updatesPerSecond": 5394
       },
       {
         "scheduler": "microtask",
         "seconds": 3,
-        "updates": 29990,
-        "renders": 2007,
+        "updates": 29985,
+        "renders": 2001,
         "frames": 181,
         "droppedFrames": 0,
-        "longestFrameMs": 16.799999999999955,
-        "updatesPerSecond": 9997
+        "longestFrameMs": 16.800000000000182,
+        "updatesPerSecond": 9995
       },
       {
         "scheduler": "frame",
         "seconds": 3,
-        "updates": 29951,
+        "updates": 29998,
         "renders": 181,
         "frames": 181,
         "droppedFrames": 0,
         "longestFrameMs": 16.800000000000182,
-        "updatesPerSecond": 9984
+        "updatesPerSecond": 9999
       }
     ]
   },
-  "runtime_s": 17.4
+  "runtime_s": 34.5
 }

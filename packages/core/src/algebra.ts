@@ -133,16 +133,20 @@ export const last: Operator<Maybe<unknown>, unknown> = {
   finalize: (v) => v[0],
 };
 
-/** Keeps the earliest value. Associative and idempotent, not commutative. As a state action it never overwrites a defined state. */
+/**
+ * Keeps the earliest value. Associative and idempotent, not commutative. As a state action it never
+ * overwrites a defined state; `undefined` means "unset", so an `undefined` input carries no value.
+ */
 export const first: Operator<Maybe<unknown>, unknown> = {
   name: "first",
   identity: [],
   props: { assoc: true, comm: false, idem: true },
   combine: (a, b) => (a.length ? a : b),
-  lift: (x) => [x],
+  lift: (x) => (x === undefined ? [] : [x]),
   act: (state, v) => (state === undefined && v.length ? v[0] : state),
   sample: sampleMaybe,
   sampleState: (r) => (r() < 0.3 ? undefined : sampleJson(r)),
+  // Inputs, not carriers, can be undefined; the law check covers lift through the store test.
   finalize: (v) => v[0],
 };
 

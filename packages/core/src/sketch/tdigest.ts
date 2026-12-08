@@ -115,8 +115,7 @@ export function tdAdd(d: TDigest, values: readonly number[]): TDigest {
 
 /** Interpolate from x to y, clamped to [x, y]: rounding must never overshoot, or quantiles stop being monotone. */
 function lerp(x: number, y: number, f: number): number {
-  const v = x + (y - x) * f;
-  return v < x ? x : v > y ? y : v;
+  return Math.min(y, Math.max(x, x + (y - x) * f));
 }
 
 /** Estimated value at quantile q in [0, 1]. Monotone in q. */

@@ -156,3 +156,32 @@ describe("store paths that name Object.prototype members", () => {
     expect(({} as Record<string, unknown>).x).toBeUndefined();
   });
 });
+
+describe("store regressions", () => {
+  it("notifies when an overlapping update already applied part of the frame", () => {
+    const s = createStore({ a: { b: 1 } }, {}, { mode: "ci", schedule: () => undefined });
+    let calls = 0;
+    s.subscribe(() => {
+      calls += 1;
+    });
+    s.update("a", { b: 2 });
+    s.update("a.b", 2);
+    s.flush();
+    expect(s.getState()).toEqual({ a: { b: 2 } });
+    expect(calls).toBe(1);
+    expect(s.stats.flushes).toBe(1);
+  });
+
+  it("first: an undefined update carries no value, folded or not", () => {
+    const rules = { state: [{ path: "x", op: "first" as const }] };
+    const folded = createStore<Record<string, unknown>>({}, rules, { mode: "ci", schedule: () => undefined });
+    const naive = createStore<Record<string, unknown>>({}, rules, { mode: "ci", schedule: sync });
+    for (const st of [folded, naive]) {
+      st.update("x", undefined);
+      st.update("x", 1);
+    }
+    folded.flush();
+    expect(folded.getState()).toEqual(naive.getState());
+    expect(folded.getState().x).toBe(1);
+  });
+});

@@ -91,12 +91,14 @@ export function createStore<S>(
   const schedule = options.schedule ?? microtask;
   const byPath = new Map(compiled.state.map((r) => [r.path.join("."), r]));
   let state: S = initial;
+  /** The state subscribers last saw; a flush notifies when the state differs from it. */
+  let notified: S = initial;
   const queue = new Map<string, Pending>();
   const listeners = new Set<() => void>();
   let scheduled = false;
   const stats: StoreStats = { updates: 0, flushes: 0, notifications: 0 };
 
-  const apply = (): boolean => {
+  const apply = (): void => {
     let next: unknown = state;
     for (const p of queue.values()) {
       const cur = getIn(next, p.path);
@@ -104,15 +106,15 @@ export function createStore<S>(
       next = setIn(next, p.path, actOn(p.op, start, p.acc));
     }
     queue.clear();
-    const changed = !Object.is(next, state);
     state = next as S;
-    return changed;
   };
 
   const flush = (): void => {
     scheduled = false;
-    if (queue.size === 0) return;
-    if (!apply()) return;
+    apply();
+    // Compare with what subscribers last saw: an overlapping update may already have applied part of the frame.
+    if (Object.is(state, notified)) return;
+    notified = state;
     stats.flushes += 1;
     for (const l of [...listeners]) {
       stats.notifications += 1;
