@@ -1,0 +1,152 @@
+import {
+  type AnyOperator,
+  actOn,
+  type CompiledRules,
+  type CompileMode,
+  compile,
+  isPlainObject,
+  last,
+  type RulesConfig,
+} from "@semantic-interceptor/core";
+import { microtask, type Scheduler } from "./frame";
+
+export interface StoreOptions {
+  /** When queued updates are folded and applied. Default: microtask. */
+  readonly schedule?: Scheduler;
+  readonly mode?: CompileMode;
+}
+
+export interface StoreStats {
+  /** update() calls. */
+  updates: number;
+  /** Flushes that changed the state. */
+  flushes: number;
+  /** Subscriber notifications (one per subscriber per flush). */
+  notifications: number;
+}
+
+export interface Store<S> {
+  getState(): S;
+  /** Queue an update at a dotted path. Its meaning comes from the path's operator (default: last). */
+  update(path: string, input: unknown): void;
+  subscribe(listener: () => void): () => void;
+  /** Apply queued updates now. */
+  flush(): void;
+  readonly stats: Readonly<StoreStats>;
+  readonly rules: CompiledRules;
+}
+
+interface Pending {
+  readonly path: readonly string[];
+  readonly op: AnyOperator;
+  acc: unknown;
+}
+
+function getIn(state: unknown, path: readonly string[]): unknown {
+  let cur = state;
+  for (const k of path) {
+    if (!isPlainObject(cur)) return undefined;
+    cur = cur[k];
+  }
+  return cur;
+}
+
+function setIn(state: unknown, path: readonly string[], value: unknown, i = 0): unknown {
+  if (i === path.length) return value;
+  const base = isPlainObject(state) ? state : {};
+  const k = path[i] as string;
+  const next = setIn(base[k], path, value, i + 1);
+  if (Object.is(next, base[k]) && isPlainObject(state)) return state;
+  return { ...base, [k]: next };
+}
+
+const overlaps = (a: readonly string[], b: readonly string[]): boolean => {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false;
+  return a.length !== b.length;
+};
+
+/**
+ * A store whose updates are queued, folded per path through the path's operator, and applied
+ * once per flush, so subscribers are notified once however many updates were made. The fold
+ * is exact: the state after a flush equals applying every update one by one (checked by tests).
+ */
+export function createStore<S>(
+  initial: S,
+  rules: RulesConfig | CompiledRules = {},
+  options: StoreOptions = {},
+): Store<S> {
+  const compiled =
+    "mode" in rules &&
+    Array.isArray((rules as CompiledRules).state) &&
+    (rules as CompiledRules).state.every((r) => "op" in r && Array.isArray(r.path))
+      ? (rules as CompiledRules)
+      : compile(rules as RulesConfig, options.mode ? { mode: options.mode } : {});
+  const schedule = options.schedule ?? microtask;
+  const byPath = new Map(compiled.state.map((r) => [r.path.join("."), r]));
+  let state: S = initial;
+  const queue = new Map<string, Pending>();
+  const listeners = new Set<() => void>();
+  let scheduled = false;
+  const stats: StoreStats = { updates: 0, flushes: 0, notifications: 0 };
+
+  const apply = (): boolean => {
+    let next: unknown = state;
+    for (const p of queue.values()) {
+      const cur = getIn(next, p.path);
+      const start = cur === undefined && !p.op.act ? p.op.identity : cur;
+      next = setIn(next, p.path, actOn(p.op, start, p.acc));
+    }
+    queue.clear();
+    const changed = !Object.is(next, state);
+    state = next as S;
+    return changed;
+  };
+
+  const flush = (): void => {
+    scheduled = false;
+    if (queue.size === 0) return;
+    if (!apply()) return;
+    stats.flushes += 1;
+    for (const l of [...listeners]) {
+      stats.notifications += 1;
+      l();
+    }
+  };
+
+  const update = (pathStr: string, input: unknown): void => {
+    stats.updates += 1;
+    const path = pathStr.split(".").filter(Boolean);
+    const key = path.join(".");
+    // Updates to nested paths do not commute with each other: apply what is queued first.
+    for (const p of queue.values()) {
+      if (overlaps(p.path, path)) {
+        apply();
+        break;
+      }
+    }
+    const op = byPath.get(key)?.op ?? (last as AnyOperator);
+    const lifted = op.lift(input);
+    const q = queue.get(key);
+    if (q) q.acc = op.combine(q.acc, lifted);
+    else queue.set(key, { path, op, acc: lifted });
+    if (!scheduled) {
+      scheduled = true;
+      schedule(flush);
+    }
+  };
+
+  return {
+    getState: () => state,
+    update,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    flush,
+    stats,
+    rules: compiled,
+  };
+}
