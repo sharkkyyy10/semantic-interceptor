@@ -21,6 +21,8 @@ import type {
   StateRule,
   TelemetryRule,
 } from "./rules";
+import { hll } from "./sketch/hll";
+import { tdigest } from "./sketch/tdigest";
 
 /**
  * Where rules are compiled: `dev` and `ci` run the 200-case law check on every operator and
@@ -39,6 +41,8 @@ const registry = new Map<string, () => AnyOperator>([
   ["mean", () => mean],
   ["listConcat", () => listConcat],
   ["patch", () => patch],
+  ["hll", () => hll()],
+  ["tdigest", () => tdigest()],
 ]);
 
 /** Register a named operator factory (used by the sketch modules for "hll" and "tdigest"). */

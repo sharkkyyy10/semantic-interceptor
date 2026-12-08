@@ -7,3 +7,5 @@ export * from "./json";
 export * from "./laws";
 export * from "./random";
 export * from "./rules";
+export * from "./sketch/hll";
+export * from "./sketch/tdigest";
