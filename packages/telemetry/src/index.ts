@@ -1,2 +1,21 @@
 /** Package version, kept in step with package.json. */
 export const VERSION = "0.1.0";
+
+export {
+  type BatcherOptions,
+  type BatcherStats,
+  createBatcher,
+  type FlushReason,
+  type TelemetryBatcher,
+  type TelemetryEvent,
+} from "./batcher";
+export {
+  decodeField,
+  encodeField,
+  finalizeSummary,
+  mergePayloads,
+  type Payload,
+  type PayloadBatch,
+  type Summary,
+} from "./flush";
+export { beaconTransport, memoryTransport, type Transport } from "./transport";
