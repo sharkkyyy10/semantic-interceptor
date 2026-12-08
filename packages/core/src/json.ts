@@ -8,6 +8,16 @@ export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+/** An own property, never an inherited one (so keys like "valueOf" or "__proto__" are plain data). */
+export function getOwn(o: object, k: string): unknown {
+  return Object.hasOwn(o, k) ? (o as Record<string, unknown>)[k] : undefined;
+}
+
+/** Define an own, enumerable property; unlike `o[k] = v`, a "__proto__" key never sets the prototype. */
+export function setOwn(o: object, k: string, v: unknown): void {
+  Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+}
+
 /**
  * Structural equality for JSON-like values, typed arrays, Maps and Sets.
  * Object key order is ignored; array order is significant. NaN equals NaN.
@@ -60,7 +70,7 @@ function sortKeys(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(sortKeys);
   if (isPlainObject(v)) {
     const out: Record<string, unknown> = {};
-    for (const k of Object.keys(v).sort()) out[k] = sortKeys(v[k]);
+    for (const k of Object.keys(v).sort()) setOwn(out, k, sortKeys(v[k]));
     return out;
   }
   return v;
@@ -84,7 +94,7 @@ function canonical(v: unknown): unknown {
   }
   if (isPlainObject(v)) {
     const out: Record<string, unknown> = {};
-    for (const k of Object.keys(v).sort()) out[k] = canonical(v[k]);
+    for (const k of Object.keys(v).sort()) setOwn(out, k, canonical(v[k]));
     return out;
   }
   return v;

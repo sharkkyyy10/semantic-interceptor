@@ -4,9 +4,11 @@ import {
   type CompiledRules,
   type CompileMode,
   compile,
+  getOwn,
   isPlainObject,
   last,
   type RulesConfig,
+  setOwn,
 } from "@semantic-interceptor/core";
 import { microtask, type Scheduler } from "./frame";
 
@@ -46,7 +48,7 @@ function getIn(state: unknown, path: readonly string[]): unknown {
   let cur = state;
   for (const k of path) {
     if (!isPlainObject(cur)) return undefined;
-    cur = cur[k];
+    cur = getOwn(cur, k);
   }
   return cur;
 }
@@ -55,9 +57,13 @@ function setIn(state: unknown, path: readonly string[], value: unknown, i = 0): 
   if (i === path.length) return value;
   const base = isPlainObject(state) ? state : {};
   const k = path[i] as string;
-  const next = setIn(base[k], path, value, i + 1);
-  if (Object.is(next, base[k]) && isPlainObject(state)) return state;
-  return { ...base, [k]: next };
+  const prev = getOwn(base, k);
+  const next = setIn(prev, path, value, i + 1);
+  if (Object.is(next, prev) && isPlainObject(state)) return state;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(base)) setOwn(out, key, base[key]);
+  setOwn(out, k, next);
+  return out;
 }
 
 const overlaps = (a: readonly string[], b: readonly string[]): boolean => {

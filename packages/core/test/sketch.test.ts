@@ -161,6 +161,13 @@ describe("t-digest", () => {
     expect(Math.abs(rankOf(s, tdQuantile(d, 0.99)) - 0.99)).toBeLessThan(0.01);
   });
 
+  it("is exactly commutative when equal means arrive in different weight orders", () => {
+    // Regression: compressed digests can hold equal means with descending weights.
+    const a = { delta: 100, means: [5, 5, 7], weights: [3, 1, 1], n: 5, min: 5, max: 7 };
+    const b = { delta: 100, means: [5, 6], weights: [2, 1], n: 3, min: 5, max: 6 };
+    expect(tdigest().combine(a, b)).toEqual(tdigest().combine(b, a));
+  });
+
   it("is exactly commutative", () => {
     const a = tdAdd(tdEmpty(), values.slice(0, 3000));
     const b = tdAdd(tdEmpty(), values.slice(3000, 5000));
@@ -172,6 +179,14 @@ describe("t-digest", () => {
     const back = tdDecode(JSON.parse(JSON.stringify(tdEncode(d))));
     expect(back).toEqual(d);
     expect(tdApproxEqual(back, d)).toBe(true);
+  });
+
+  it("approximate equality still tells different distributions apart", () => {
+    // Same count, min and max; the bulk is shifted by a tenth of the range.
+    const xs = Array.from({ length: 1000 }, (_, i) => i / 10);
+    const ys = xs.map((x) => (x === 0 || x === 99.9 ? x : Math.min(99.8, x + 10)));
+    expect(tdApproxEqual(tdAdd(tdEmpty(), xs), tdAdd(tdEmpty(), xs))).toBe(true);
+    expect(tdApproxEqual(tdAdd(tdEmpty(), xs), tdAdd(tdEmpty(), ys))).toBe(false);
   });
 
   it("states its rank tolerance", () => {

@@ -63,31 +63,17 @@ function compress(means: number[], weights: number[], delta: number, n: number):
   return [outM, outW];
 }
 
-/** Merge two sorted centroid lists; ties are ordered by weight so the result is order-independent. */
+/**
+ * All centroids of both digests ordered by (mean, weight). A full sort, not a merge of two sorted
+ * lists: a compressed digest may hold equal means in any weight order, and only a total order over
+ * (mean, weight) makes the result independent of argument order.
+ */
 function mergeLists(a: TDigest, b: TDigest): [number[], number[]] {
-  const m: number[] = [];
-  const w: number[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.means.length || j < b.means.length) {
-    const am = a.means[i];
-    const bm = b.means[j];
-    let takeA: boolean;
-    if (bm === undefined) takeA = true;
-    else if (am === undefined) takeA = false;
-    else if (am !== bm) takeA = am < bm;
-    else takeA = (a.weights[i] as number) <= (b.weights[j] as number);
-    if (takeA) {
-      m.push(am as number);
-      w.push(a.weights[i] as number);
-      i++;
-    } else {
-      m.push(bm as number);
-      w.push(b.weights[j] as number);
-      j++;
-    }
-  }
-  return [m, w];
+  const idx: Array<[number, number]> = [];
+  for (let i = 0; i < a.means.length; i++) idx.push([a.means[i] as number, a.weights[i] as number]);
+  for (let i = 0; i < b.means.length; i++) idx.push([b.means[i] as number, b.weights[i] as number]);
+  idx.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  return [idx.map((x) => x[0]), idx.map((x) => x[1])];
 }
 
 /** Merge two digests (same delta). Commutative exactly; associative up to the digest's rank tolerance. */
@@ -190,8 +176,8 @@ export function tdCdf(d: TDigest, x: number): number {
 const PROBES = [0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 0.999];
 
 /**
- * Rank tolerance of a digest: the k1 scale lets one centroid span at most about pi / delta of the
- * rank range (at the median), so two digests of the same data may disagree by that much.
+ * Rank tolerance of one digest: the k1 scale lets one centroid span at most about pi / delta of the
+ * rank range (at the median), so a quantile estimate may be off by that much.
  */
 export function tdRankTolerance(delta: number): number {
   return Math.PI / delta;
@@ -199,14 +185,16 @@ export function tdRankTolerance(delta: number): number {
 
 /**
  * Approximate equality: same count, min and max, and at every probed quantile q each digest's
- * estimate lies inside the other's quantile band [Q(q - tol), Q(q + tol)], tol = pi / delta + 1 / n.
- * A band in rank space (rather than comparing ranks) stays well-defined for data with large atoms.
+ * estimate lies inside the other's quantile band [Q(q - tol), Q(q + tol)], tol = 2 pi / delta + 1 / n.
+ * Each digest may be off from the exact quantile by up to one centroid span (pi / delta), so two
+ * digests of the same data may disagree by twice that. A band in rank space (rather than comparing
+ * ranks) stays well-defined for data with large atoms.
  */
 export function tdApproxEqual(a: TDigest, b: TDigest): boolean {
   if (a.delta !== b.delta || a.n !== b.n) return false;
   if (a.n === 0) return true;
   if (!Object.is(a.min, b.min) || !Object.is(a.max, b.max)) return false;
-  const tol = tdRankTolerance(a.delta) + 1 / a.n;
+  const tol = 2 * tdRankTolerance(a.delta) + 1 / a.n;
   const within = (x: TDigest, y: TDigest, q: number): boolean => {
     const v = tdQuantile(x, q);
     return tdQuantile(y, Math.max(0, q - tol)) <= v && v <= tdQuantile(y, Math.min(1, q + tol));

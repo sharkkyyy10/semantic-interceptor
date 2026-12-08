@@ -78,7 +78,15 @@ export function splitByKey(): (response: unknown, ids: readonly string[]) => unk
     }
     const src = response as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const id of ids) if (Object.hasOwn(src, id)) out[id] = src[id];
+    for (const id of ids) {
+      if (Object.hasOwn(src, id))
+        Object.defineProperty(out, id, {
+          value: src[id],
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+    }
     return out;
   };
 }

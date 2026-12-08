@@ -1,4 +1,4 @@
-import { deepEqual, isPlainObject, type Json } from "./json";
+import { deepEqual, getOwn, isPlainObject, type Json, setOwn } from "./json";
 import { int, pick, type Rng } from "./random";
 
 /** Algebraic properties an operator declares. Associativity is mandatory. */
@@ -244,10 +244,11 @@ export function mapMerge<T, In>(
     a: Readonly<Record<string, T>>,
     b: Readonly<Record<string, T>>,
   ): Readonly<Record<string, T>> => {
-    const out: Record<string, T> = { ...a };
+    const out: Record<string, T> = {};
+    for (const k of Object.keys(a)) setOwn(out, k, a[k]);
     for (const k of Object.keys(b)) {
       const bv = b[k] as T;
-      out[k] = Object.hasOwn(a, k) ? inner.combine(a[k] as T, bv) : bv;
+      setOwn(out, k, Object.hasOwn(a, k) ? inner.combine(a[k] as T, bv) : bv);
     }
     return out;
   };
@@ -263,14 +264,16 @@ export function mapMerge<T, In>(
     combine: merge,
     lift: (rec) => {
       const o: Record<string, T> = {};
-      for (const k of Object.keys(rec)) o[k] = inner.lift(rec[k] as In);
+      for (const k of Object.keys(rec)) setOwn(o, k, inner.lift(rec[k] as In));
       return o;
     },
     act: (state, v) => {
-      const s: Record<string, unknown> = isPlainObject(state) ? { ...state } : {};
+      const s: Record<string, unknown> = {};
+      if (isPlainObject(state)) for (const k of Object.keys(state)) setOwn(s, k, state[k]);
       for (const k of Object.keys(v)) {
-        const cur = s[k] === undefined && !inner.act ? inner.identity : s[k];
-        s[k] = actOn(inner as Operator<T, unknown>, cur, v[k] as T);
+        const own = getOwn(s, k);
+        const cur = own === undefined && !inner.act ? inner.identity : own;
+        setOwn(s, k, actOn(inner as Operator<T, unknown>, cur, v[k] as T));
       }
       return s;
     },
@@ -284,7 +287,7 @@ export function mapMerge<T, In>(
     sampleState: sampleRec,
     finalize: (v) => {
       const o: Record<string, unknown> = {};
-      for (const k of Object.keys(v).sort()) o[k] = inner.finalize ? inner.finalize(v[k] as T) : v[k];
+      for (const k of Object.keys(v).sort()) setOwn(o, k, inner.finalize ? inner.finalize(v[k] as T) : v[k]);
       return o;
     },
   };
@@ -327,7 +330,7 @@ export function liftPatch(patch: unknown): PatchNode {
   const m: Record<string, PatchNode> = {};
   for (const k of Object.keys(patch)) {
     const v = patch[k];
-    m[k] = v === null ? { $d: 1 } : liftPatch(v);
+    setOwn(m, k, v === null ? { $d: 1 } : liftPatch(v));
   }
   return { $m: m };
 }
@@ -337,12 +340,13 @@ export function applyPatch(target: unknown, node: PatchNode): unknown {
   if (isKeep(node)) return target;
   if (isReplace(node)) return node.$r;
   if (isDelete(node)) return undefined;
-  const out: Record<string, unknown> = isPlainObject(target) ? { ...target } : {};
+  const out: Record<string, unknown> = {};
+  if (isPlainObject(target)) for (const k of Object.keys(target)) setOwn(out, k, target[k]);
   for (const k of Object.keys(node.$m)) {
     const child = node.$m[k] as PatchNode;
     if (isKeep(child)) continue;
     if (isDelete(child)) delete out[k];
-    else out[k] = applyPatch(out[k], child);
+    else setOwn(out, k, applyPatch(getOwn(out, k), child));
   }
   return out;
 }
@@ -354,11 +358,12 @@ export function composePatch(a: PatchNode, b: PatchNode): PatchNode {
   if (isReplace(b) || isDelete(b)) return b;
   if (isReplace(a)) return { $r: applyPatch(a.$r, b) };
   if (isDelete(a)) return { $r: applyPatch(undefined, b) };
-  const m: Record<string, PatchNode> = { ...a.$m };
+  const m: Record<string, PatchNode> = {};
+  for (const k of Object.keys(a.$m)) setOwn(m, k, a.$m[k]);
   for (const k of Object.keys(b.$m)) {
     const bk = b.$m[k] as PatchNode;
-    const ak = a.$m[k];
-    m[k] = ak === undefined ? bk : composePatch(ak, bk);
+    const ak = getOwn(a.$m, k) as PatchNode | undefined;
+    setOwn(m, k, ak === undefined ? bk : composePatch(ak, bk));
   }
   return { $m: m };
 }

@@ -139,3 +139,20 @@ describe("store", () => {
     expect(calls).toBe(0);
   });
 });
+
+describe("store paths that name Object.prototype members", () => {
+  it("treats them as plain keys", () => {
+    const s = createStore<Record<string, unknown>>(
+      {},
+      { state: [{ path: "valueOf.n", op: "sum" }] },
+      { mode: "ci", schedule: sync },
+    );
+    s.update("valueOf.n", 2);
+    s.update("valueOf.n", 3);
+    s.update("__proto__.x", 1);
+    const st = s.getState();
+    expect(Object.getOwnPropertyDescriptor(st, "valueOf")?.value).toEqual({ n: 5 });
+    expect(Object.getOwnPropertyDescriptor(st, "__proto__")?.value).toEqual({ x: 1 });
+    expect(({} as Record<string, unknown>).x).toBeUndefined();
+  });
+});
