@@ -2,11 +2,161 @@
 
 > Coalescing you can prove is correct.
 
-One merge algebra for API proxies, telemetry and UI state. Work in progress: see `docs/BUILD_PLAN.md`.
+One merge algebra for API proxies, telemetry and UI state. Every rule names an operator that must be
+associative (and commutative or idempotent where it says so), and the same rules file compiles to a
+`fetch` middleware, a telemetry batcher and a frame-folded store. The compiler refuses operators whose
+declared laws fail, and property tests check that a merged update equals the updates applied one by one.
+
+**Live:** https://semantic-interceptor.shantpaulchanditala.workers.dev
+
+![The four lanes of the live figure: network storm, telemetry folding, UI updates and learned rules, each with a results-identical badge](docs/screenshot.png)
+
+## Quickstart
+
+```ts
+import { defineRules } from "@semantic-interceptor/core";
+import { createInterceptor, splitById } from "@semantic-interceptor/fetch";
+import { beaconTransport, createBatcher } from "@semantic-interceptor/telemetry";
+import { createStore, frame } from "@semantic-interceptor/state";
+
+const rules = defineRules({
+  fetch: [
+    { match: "GET /api/items", batch: { param: "ids", op: "setUnion", windowMs: 8, split: splitById("id") } },
+  ],
+  telemetry: [{ event: "scroll", fold: { count: "count", depth: "max", dwell: "tdigest" }, flushMs: 5000 }],
+  state: [
+    { path: "cursor", op: "last" },
+    { path: "selection", op: "setUnion" },
+    { path: "counter", op: "sum" },
+  ],
+});
+
+const api = createInterceptor(rules); // a drop-in fetch
+const telemetry = createBatcher(rules, { transport: beaconTransport("/t") });
+const store = createStore({ cursor: 0, selection: [], counter: 0 }, rules, { schedule: frame });
+```
+
+`useStore(selector)` from `@semantic-interceptor/react` reads the store with `useSyncExternalStore`.
+`npx si learn --har traffic.har` (from `@semantic-interceptor/learn`) proposes rules from recorded traffic.
+
+## How it works
+
+- **Algebra (`core`).** An operator is `{ name, identity, combine, props, lift, act }`. Built-ins: `sum`,
+  `count`, `min`, `max`, `last`, `first`, `setUnion`, `mapMerge(op)`, `mean`, `hll(p = 12)`,
+  `tdigest(δ = 100)`, `listConcat` and `patch` (JSON merge patch, RFC 7396). The one property the library
+  relies on is `act(act(s, a), b) = act(s, combine(a, b))`. Plain RFC 7396 patches are not closed under
+  composition, so `patch` uses a tree with explicit replace, delete and keep nodes.
+- **Laws.** `checkLaws` tests associativity, identity and the declared commutativity, idempotence and
+  action laws. `compile()` runs a seeded 200-case check at startup in dev and CI, with no runtime
+  dependencies. The test suite runs every law 1,000 times with fast-check.
+- **fetch.** Identical in-flight GETs (same URL, `vary` headers and request options) share one request,
+  and each caller gets its own clone. List requests in a window merge their ids through a commutative,
+  idempotent operator, and the JSON response is split back per caller in the caller's order. Aborting one
+  caller never aborts the others. Non-idempotent methods are never merged unless a rule opts in with an
+  idempotent operator.
+- **Telemetry.** Events fold per type into mergeable summaries and flush on an interval, on a size limit,
+  on `visibilitychange` and on `pagehide`, through `sendBeacon` or a keepalive fetch.
+- **State.** Updates queue per path, fold through the path's operator and notify once per microtask or
+  frame.
+- **Learned rules (`learn`).** `si learn` proposes dedupe, batch and fold rules from a HAR file. Shadow
+  mode sends both merged and original requests and promotes a rule only after 200 identical comparisons
+  with zero mismatches. The emitted `interceptor.rules.ts` keeps only verified rules active, each with a
+  provenance comment.
+- **Devtools (`devtools`, development only).** A ring buffer of merge provenance, `window.__SI__`, a
+  Shift+Alt+S overlay with grouped timelines, and one-click "replay unmerged" with a structural diff. A
+  test asserts that the production bundle contains none of it.
+
+## Results
+
+All numbers come from `results/mbb.json` and `results/bench.json`, produced by
+`npm run bench -- --full --out results/mbb.json` (seed 1234, 10 workload seeds, about 25 s).
+
+**Fetch: 1,000 component mounts, simulated HTTP/1.1 API (6 connections, 30 ms RTT).**
+Every method returned results identical to the unmerged answer for all 10,000 mounts.
+
+| Method              | Requests / 1,000 mounts | Bytes / 1,000 mounts | p95 latency |
+| ------------------- | ----------------------: | -------------------: | ----------: |
+| No interceptor      |                   1,000 |               833 kB |    458.7 ms |
+| Dedupe only         |                   922.6 |               776 kB |    426.6 ms |
+| Batch, 4 ms window  |                      80 |               167 kB |     38.8 ms |
+| Batch, 8 ms window  |                    49.9 |               135 kB |     42.3 ms |
+| Batch, 32 ms window |                      20 |                90 kB |     70.1 ms |
+
+**The same workload on an HTTP/2 model is a negative result for latency.** With an 8 ms window, p95 goes
+from 30.5 ms to 41.9 ms, because the window adds delay and there is no connection queue to save. Bytes
+still drop from 303 kB to 108 kB and requests from 1,000 to 49.9 per 1,000 mounts. Dedupe alone saves
+little on this workload (7.7% of requests), because identical URLs are rare when each mount asks for a
+different set of ids.
+
+**Telemetry: 100,000 scroll events, flushed every 5,000.**
+
+| Measure                                       | Value                          |
+| --------------------------------------------- | ------------------------------ |
+| Bytes, one beacon per event                   | 41.6 MB (100,000 requests)     |
+| Bytes, raw events batched                     | 6.7 MB (20 requests)           |
+| Bytes, folded summaries                       | 146 kB (20 requests)           |
+| Count, sum, max                               | exact                          |
+| t-digest rank error, p50 / p90 / p99 / p99.9  | 0.05% / 0.09% / 0.08% / 0.04%  |
+| t-digest value error, p50 / p90 / p99 / p99.9 | 0.19% / 0.71% / 3.99% / 16.7%  |
+| HyperLogLog distinct users                    | 20,080 vs 19,864 exact (1.09%) |
+
+**State: 10,000 updates per second for 3 s on a 200-row list, headless Chromium.** These figures depend
+on the machine.
+
+| Scheduler         | Updates / s achieved | Renders | Dropped frames |
+| ----------------- | -------------------: | ------: | -------------: |
+| sync (no folding) |                2,681 |   8,042 |            177 |
+| microtask         |                9,998 |   2,526 |              0 |
+| frame             |               10,000 |     181 |              0 |
+
+In the deterministic simulation (`results/bench.json`, `state.simulated`), 10,000 updates produce 60
+renders with the frame scheduler, and the final state equals one-by-one application.
+
+## Prior art
+
+Novelty status: close prior art exists. This project **builds on** it, and what is new is the
+combination: one law-checked algebra for all three layers, plus rules learned from traffic and verified
+in shadow mode before they are trusted.
+
+- Request coalescing in CDNs and proxies: [bunny.net request coalescing](https://docs.bunny.net/cdn/request-coalescing)
+  and the coalescing middleware of the [mcp-proxy](https://docs.rs/crate/mcp-proxy/0.4.1) gateway.
+- Engine-level transparent batching: [Roblox's networking batches remote events](https://devforum.roblox.com/t/what-is-batching-and-how-it-can-be-useful/2028786).
+- Monoid aggregation libraries: [Algebird](https://twitter.github.io/algebird) and [Summingbird](https://github.com/twitter/summingbird).
+- Traffic-based API discovery: Cloudflare API Shield's [API discovery](https://developers.cloudflare.com/api-shield/security/api-discovery/)
+  and [schema learning](https://developers.cloudflare.com/api-shield/management-and-monitoring/endpoint-management/schema-learning/).
+- Merge provenance devtools build on browser devtools network panels and request-coalescing middleware.
+
+## Honest limits
+
+- The fetch numbers come from a simulated API (a connection pool, fixed round trips and header sizes),
+  not production traffic. On HTTP/2, batching costs latency (see above).
+- Batching is only correct when an endpoint returns one item per id, independent of the other ids in the
+  request. Endpoints whose answers depend on the batch (ranks, totals, pagination) must not get a batch
+  rule. Shadow verification exists to reject them, and the test suite checks that it does.
+- HyperLogLog at p = 12 has a 1.6% standard error, so a single estimate can be several percent off. The
+  test bounds the relative standard error over 60 independent sets of 100,000 items instead of trusting
+  one set.
+- The t-digest bounds rank error. Its value error grows in heavy tails (16.7% at p99.9 above). Merging is
+  associative only up to a rank tolerance of 2π/δ, and the law tests check it that way.
+- Integer sums are exact; floating-point sums are only approximately associative.
+- Batched responses are new `Response` objects: their `url` and `redirected` fields are not preserved.
+  Dedupe hands out real clones.
+
+## Privacy
+
+The library sends nothing on its own: requests go only through the `fetch` and transport you pass in. The
+site runs every lane against in-page mocks and loads only its own files.
 
 ## Development
 
 ```bash
-bash scripts/setup.sh   # once
-bash scripts/check.sh   # the quality gate
+bash scripts/setup.sh                              # Node 22+, npm ci, Chromium for Playwright
+bash scripts/check.sh                              # the quality gate: lint, types, tests, bench, e2e, deploy dry run
+npm run bench -- --full --out results/mbb.json     # then copy results/*.json to site/public/data/
+npm run dev -w site                                # the site, with the devtools overlay (Shift+Alt+S)
 ```
+
+Packages: `@semantic-interceptor/core`, `fetch`, `telemetry`, `state`, `react`, `learn` and `devtools`
+(npm workspaces under `packages/`). See `CONTRIBUTING.md` and `SECURITY.md`. Cite with `CITATION.cff`.
+
+MIT licensed.

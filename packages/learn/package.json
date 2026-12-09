@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "src",
     "bin",
     "!dist/**/*.tsbuildinfo"
   ],
@@ -33,5 +34,16 @@
   "dependencies": {
     "@semantic-interceptor/core": "0.1.0",
     "@semantic-interceptor/fetch": "0.1.0"
+  },
+  "homepage": "https://github.com/sharkkyyy10/semantic-interceptor#readme",
+  "keywords": [
+    "coalescing",
+    "batching",
+    "monoid",
+    "telemetry",
+    "fetch"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

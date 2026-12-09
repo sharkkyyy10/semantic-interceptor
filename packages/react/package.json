@@ -20,7 +20,9 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "!dist/**/*.tsbuildinfo"
   ],
   "engines": {
     "node": ">=18"
@@ -30,5 +32,16 @@
   },
   "peerDependencies": {
     "react": ">=18"
+  },
+  "homepage": "https://github.com/sharkkyyy10/semantic-interceptor#readme",
+  "keywords": [
+    "coalescing",
+    "batching",
+    "monoid",
+    "telemetry",
+    "fetch"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }
