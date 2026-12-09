@@ -110,21 +110,24 @@
         "requests_per_1000": 1000,
         "bytes_per_1000": 303494,
         "p50_ms": 30.39,
-        "p95_ms": 30.52
+        "p95_ms": 30.52,
+        "identical": 1
       },
       {
         "method": "dedupe",
         "requests_per_1000": 924.5,
         "bytes_per_1000": 287375.2,
         "p50_ms": 30.39,
-        "p95_ms": 30.52
+        "p95_ms": 30.52,
+        "identical": 1
       },
       {
         "method": "batch:8ms",
         "requests_per_1000": 49.9,
         "bytes_per_1000": 108239,
         "p50_ms": 37.89,
-        "p95_ms": 41.87
+        "p95_ms": 41.87,
+        "identical": 1
       }
     ]
   },
@@ -207,34 +210,37 @@
       {
         "scheduler": "sync",
         "seconds": 3,
-        "updates": 8043,
-        "renders": 8042,
-        "frames": 3,
-        "droppedFrames": 177,
-        "longestFrameMs": 2204.9,
-        "updatesPerSecond": 2681
+        "updates": 9213,
+        "renders": 9212,
+        "frames": 4,
+        "droppedFrames": 176,
+        "longestFrameMs": 2079.4,
+        "identical": true,
+        "updatesPerSecond": 3071
       },
       {
         "scheduler": "microtask",
         "seconds": 3,
-        "updates": 29994,
-        "renders": 2526,
+        "updates": 29993,
+        "renders": 2282,
         "frames": 181,
         "droppedFrames": 0,
         "longestFrameMs": 16.800000000000182,
+        "identical": true,
         "updatesPerSecond": 9998
       },
       {
         "scheduler": "frame",
         "seconds": 3,
-        "updates": 29999,
+        "updates": 29998,
         "renders": 181,
         "frames": 181,
         "droppedFrames": 0,
         "longestFrameMs": 16.800000000000182,
-        "updatesPerSecond": 10000
+        "identical": true,
+        "updatesPerSecond": 9999
       }
     ]
   },
-  "runtime_s": 21.1
+  "runtime_s": 23
 }

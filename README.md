@@ -68,25 +68,35 @@ const store = createStore({ cursor: 0, selection: [], counter: 0 }, rules, { sch
 
 ## Results
 
-All numbers come from `results/mbb.json` and `results/bench.json`, produced by
-`npm run bench -- --full --out results/mbb.json` (seed 1234, 10 workload seeds, about 25 s).
+The measured numbers in this section come from `results/mbb.json` and `results/bench.json`, produced by
+`npm run bench -- --full --out results/mbb.json` (seed 1234, 10 workload seeds; 23 s on the machine that
+produced the committed files). Workload descriptions (event types, list size) are the benchmark's setup.
 
 **Fetch: 1,000 component mounts, simulated HTTP/1.1 API (6 connections, 30 ms RTT).**
-Every method returned results identical to the unmerged answer for all 10,000 mounts.
+Every method returned results identical to the unmerged answer for all 10,000 mounts (`quality` 1.0,
+95% CI 1.0 to 1.0).
 
-| Method              | Requests / 1,000 mounts | Bytes / 1,000 mounts | p95 latency |
-| ------------------- | ----------------------: | -------------------: | ----------: |
-| No interceptor      |                   1,000 |               833 kB |    458.7 ms |
-| Dedupe only         |                   922.6 |               776 kB |    426.6 ms |
-| Batch, 4 ms window  |                      80 |               167 kB |     38.8 ms |
-| Batch, 8 ms window  |                    49.9 |               135 kB |     42.3 ms |
-| Batch, 32 ms window |                      20 |                90 kB |     70.1 ms |
+| Method              | Requests / 1,000 mounts | Bytes / 1,000 mounts | p50 latency | p95 latency |
+| ------------------- | ----------------------: | -------------------: | ----------: | ----------: |
+| No interceptor      |                   1,000 |               833 kB |    257.7 ms |    458.7 ms |
+| Dedupe only         |                   922.6 |               776 kB |    227.4 ms |    426.6 ms |
+| Batch, 1 ms window  |                   193.2 |               262 kB |     51.7 ms |     83.6 ms |
+| Batch, 2 ms window  |                   132.3 |               213 kB |     44.8 ms |     58.4 ms |
+| Batch, 4 ms window  |                      80 |               167 kB |     35.5 ms |     38.8 ms |
+| Batch, 8 ms window  |                    49.9 |               135 kB |     38.3 ms |     42.3 ms |
+| Batch, 16 ms window |                      30 |               109 kB |     45.1 ms |     51.8 ms |
+| Batch, 32 ms window |                      20 |                90 kB |     58.9 ms |     70.1 ms |
 
-**The same workload on an HTTP/2 model is a negative result for latency.** With an 8 ms window, p95 goes
-from 30.5 ms to 41.9 ms, because the window adds delay and there is no connection queue to save. Bytes
-still drop from 303 kB to 108 kB and requests from 1,000 to 49.9 per 1,000 mounts. Dedupe alone saves
-little on this workload (7.7% of requests), because identical URLs are rare when each mount asks for a
-different set of ids.
+Latency is U-shaped in the window: very short windows still queue many requests behind the 6
+connections (1 ms has the worst batched p95, 83.6 ms), and long windows add their own delay. Bytes and
+requests fall monotonically as the window grows. Dedupe alone saves little here (7.7% of requests),
+because identical URLs are rare when each mount asks for a different set of ids.
+
+**On the HTTP/2 model, batching is a negative result for latency.** With an 8 ms window, p50 goes from
+30.4 ms to 37.9 ms and p95 from 30.5 ms to 41.9 ms, because the window adds delay and there is no
+connection queue to save. Bytes still drop from 303 kB to 108 kB and requests from 1,000 to 49.9 per
+1,000 mounts. Dedupe alone saves 7.6% of requests and 5.3% of bytes on this model with no latency change.
+Results stayed identical to the unmerged answers for every method.
 
 **Telemetry: 100,000 scroll events, flushed every 5,000.**
 
@@ -100,17 +110,20 @@ different set of ids.
 | t-digest value error, p50 / p90 / p99 / p99.9 | 0.19% / 0.71% / 3.99% / 16.7%  |
 | HyperLogLog distinct users                    | 20,080 vs 19,864 exact (1.09%) |
 
-**State: 10,000 updates per second for 3 s on a 200-row list, headless Chromium.** These figures depend
-on the machine.
+Folding is exact for count, sum and max and approximate for the sketches, as the last three rows show.
 
-| Scheduler         | Updates / s achieved | Renders | Dropped frames |
-| ----------------- | -------------------: | ------: | -------------: |
-| sync (no folding) |                2,681 |   8,042 |            177 |
-| microtask         |                9,998 |   2,526 |              0 |
-| frame             |               10,000 |     181 |              0 |
+**State: an offered load of 10,000 updates per second for 3 s on a 200-row list, headless Chromium.**
+These figures depend on the machine. Every run's final state equalled one-by-one application.
 
-In the deterministic simulation (`results/bench.json`, `state.simulated`), 10,000 updates produce 60
-renders with the frame scheduler, and the final state equals one-by-one application.
+| Scheduler         | Updates / s achieved | Renders | Dropped frames | Longest frame |
+| ----------------- | -------------------: | ------: | -------------: | ------------: |
+| sync (no folding) |                3,071 |   9,212 |            176 |      2,079 ms |
+| microtask         |                9,998 |   2,282 |              0 |       16.8 ms |
+| frame             |                9,999 |     181 |              0 |       16.8 ms |
+
+Without folding, rendering every update starves the main thread: only 3,071 of the offered 10,000
+updates per second get through. In the deterministic simulation (`state.simulated`), 10,000 updates
+produce 60 renders with the frame scheduler, and the final state equals one-by-one application.
 
 ## Prior art
 

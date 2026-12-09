@@ -2,7 +2,14 @@ import { formatBytes } from "./lab/scale";
 
 interface Bench {
   fetch: {
-    http2: Array<{ method: string; requests_per_1000: number; bytes_per_1000: number; p95_ms: number }>;
+    http2: Array<{
+      method: string;
+      requests_per_1000: number;
+      bytes_per_1000: number;
+      p50_ms: number;
+      p95_ms: number;
+      identical: number;
+    }>;
   };
   telemetry: {
     events: number;
@@ -19,6 +26,7 @@ interface Bench {
       renders: number;
       droppedFrames: number;
       longestFrameMs: number;
+      identical: boolean;
     }> | null;
   };
 }
@@ -54,7 +62,9 @@ export function renderBench(b: Bench): void {
       NAMES[r.method] ?? r.method,
       formatBytes(r.bytes_per_1000),
       String(r.requests_per_1000),
+      String(r.p50_ms),
       String(r.p95_ms),
+      `${(r.identical * 100).toFixed(0)}%`,
     ]),
   );
   const t = b.telemetry;
@@ -84,6 +94,7 @@ export function renderBench(b: Bench): void {
       r.renders.toLocaleString("en"),
       String(r.droppedFrames),
       r.longestFrameMs.toFixed(1),
+      r.identical ? "identical ✓" : "differs ✗",
     ]),
   );
 }

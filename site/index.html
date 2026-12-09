@@ -198,7 +198,7 @@
           <table id="h2-table">
             <caption>Same workload, HTTP/2 model (from <code>results/bench.json</code>)</caption>
             <thead>
-              <tr><th scope="col">Method</th><th scope="col">Bytes / 1,000 mounts</th><th scope="col">Requests / 1,000</th><th scope="col">p95 (ms)</th></tr>
+              <tr><th scope="col">Method</th><th scope="col">Bytes / 1,000 mounts</th><th scope="col">Requests / 1,000</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Identical</th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -212,9 +212,9 @@
         </div>
         <div class="table-wrap">
           <table id="state-table">
-            <caption>State: 10k updates per second for 3 s on a 200-row list, headless Chromium (from <code>results/bench.json</code>)</caption>
+            <caption>State: an offered load of 10k updates per second for 3 s on a 200-row list, headless Chromium (from <code>results/bench.json</code>)</caption>
             <thead>
-              <tr><th scope="col">Scheduler</th><th scope="col">Updates / s achieved</th><th scope="col">Renders</th><th scope="col">Dropped frames</th><th scope="col">Longest frame (ms)</th></tr>
+              <tr><th scope="col">Scheduler</th><th scope="col">Updates / s achieved</th><th scope="col">Renders</th><th scope="col">Dropped frames</th><th scope="col">Longest frame (ms)</th><th scope="col">Final state</th></tr>
             </thead>
             <tbody></tbody>
           </table>

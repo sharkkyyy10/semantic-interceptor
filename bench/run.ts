@@ -79,6 +79,7 @@ async function main(): Promise<void> {
     bytes_per_1000: number;
     p50_ms: number;
     p95_ms: number;
+    identical: number;
   }>;
   for (const m of [{ kind: "none" }, { kind: "dedupe" }, { kind: "batch", windowMs: 8 }] as Method[]) {
     const p = await pooled(m, seeds, HTTP2);
@@ -88,6 +89,7 @@ async function main(): Promise<void> {
       bytes_per_1000: round(p.bytesPer1000, 1),
       p50_ms: round(p.p50, 2),
       p95_ms: round(p.p95, 2),
+      identical: round(mean(p.identical)),
     });
   }
 

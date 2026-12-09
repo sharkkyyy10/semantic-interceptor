@@ -11,6 +11,8 @@ export interface BrowserStateResult {
   frames: number;
   droppedFrames: number;
   longestFrameMs: number;
+  /** Final state equals applying every update one by one. */
+  identical: boolean;
 }
 
 const ORIGIN = "http://bench.local";
@@ -31,6 +33,12 @@ window.runBench = (kind, seconds, rate) => new Promise((done) => {
     { state: [{ path: "counter", op: "sum" }, { path: "cursor", op: "last" },
               { path: "selection", op: "setUnion" }, { path: "rows", op: "patch" }] },
     { mode: "prod", schedule });
+  // The same updates applied one by one, with no subscriber: the reference final state.
+  const naive = createStore({ counter: 0, cursor: 0, selection: [], rows: { ...rows } },
+    { state: [{ path: "counter", op: "sum" }, { path: "cursor", op: "last" },
+              { path: "selection", op: "setUnion" }, { path: "rows", op: "patch" }] },
+    { mode: "prod", schedule: sync });
+  const both = (path, v) => { store.update(path, v); naive.update(path, v); };
   const list = document.getElementById("list");
   const items = [];
   for (let i = 0; i < ROWS; i++) { const li = document.createElement("li"); list.appendChild(li); items.push(li); }
@@ -59,17 +67,19 @@ window.runBench = (kind, seconds, rate) => new Promise((done) => {
         if (frameTimes.length) longest = Math.max(longest, end - frameTimes[frameTimes.length - 1]);
         const expected = Math.round((end - t0) / (1000 / 60));
         const dropped = Math.max(0, expected - frameTimes.length);
-        done({ updates, renders, frames: frameTimes.length, droppedFrames: dropped, longestFrameMs: longest });
+        store.flush();
+        const identical = JSON.stringify(store.getState()) === JSON.stringify(naive.getState());
+        done({ updates, renders, frames: frameTimes.length, droppedFrames: dropped, longestFrameMs: longest, identical });
       }, 100);
       return;
     }
     const due = Math.floor(((now - t0) / 1000) * rate);
     while (updates < due) {
       const k = Math.floor(rnd() * 4);
-      if (k === 0) store.update("counter", 1);
-      else if (k === 1) store.update("selection", [Math.floor(rnd() * 50)]);
-      else if (k === 2) store.update("cursor", updates);
-      else store.update("rows", { ["r" + Math.floor(rnd() * ROWS)]: updates });
+      if (k === 0) both("counter", 1);
+      else if (k === 1) both("selection", [Math.floor(rnd() * 50)]);
+      else if (k === 2) both("cursor", updates);
+      else both("rows", { ["r" + Math.floor(rnd() * ROWS)]: updates });
       updates++;
     }
     ch.port2.postMessage(0);
