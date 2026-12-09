@@ -80,3 +80,14 @@ describe("strict decoders", () => {
     );
   });
 });
+
+describe("extreme values stay finite", () => {
+  it("merging digests with means near the float limits keeps every centroid finite", async () => {
+    const { tdMerge } = await import("../src/index");
+    const a = tdAdd(tdEmpty(), [-1e308, -1e308, 1e308]);
+    const b = tdAdd(tdEmpty(), [1e308, -1e308]);
+    const m = tdMerge(a, b);
+    expect(m.means.every((x) => Number.isFinite(x))).toBe(true);
+    expect(m.n).toBe(5);
+  });
+});

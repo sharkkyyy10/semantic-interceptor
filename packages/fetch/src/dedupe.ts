@@ -41,6 +41,15 @@ export function reportHookError(err: unknown): void {
   else console.error(err);
 }
 
+/** Call a function that should return a promise; a synchronous throw becomes a rejection. */
+export function attempt<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return fn();
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
+
 export function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("This operation was aborted", "AbortError");
 }
@@ -105,7 +114,10 @@ export class DedupeTable {
     }
     this.groups.set(key, group);
     this.env.stats.network += 1;
-    const sent = this.env.base(req.url, { ...req.init, method: req.method, signal: group.controller.signal });
+    // A base fetch that throws synchronously must not wedge this key: it rejects like any failure.
+    const sent = attempt(() =>
+      this.env.base(req.url, { ...req.init, method: req.method, signal: group.controller.signal }),
+    );
     sent.then(
       (res) => this.settle(key, group, req, res),
       (err) => this.fail(key, group, err),
@@ -125,7 +137,14 @@ export class DedupeTable {
     const live = this.release(key, group);
     if (live.length === 0) return;
     // Hand out every clone before anyone can read: the last caller gets the original.
-    const responses = live.map((_, i) => (i === live.length - 1 ? res : res.clone()));
+    let responses: Response[];
+    try {
+      responses = live.map((_, i) => (i === live.length - 1 ? res : res.clone()));
+    } catch (err) {
+      // An uncloneable response (body already used or locked) fails every caller instead of hanging them.
+      for (const w of live) w.reject(err);
+      return;
+    }
     let rec: ProvenanceRecord | undefined;
     if (live.length > 1) {
       rec = {

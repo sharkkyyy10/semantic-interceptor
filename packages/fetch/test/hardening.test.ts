@@ -152,3 +152,94 @@ describe("fuzz: interleavings of calls, aborts and network failures", () => {
     );
   }, 120_000);
 });
+
+describe("failure paths never hang or throw synchronously", () => {
+  it("a base fetch that throws synchronously rejects and does not wedge the dedupe key", async () => {
+    let n = 0;
+    const base = () => {
+      n += 1;
+      if (n === 1) throw new TypeError("sync failure");
+      return Promise.resolve(new Response("{}"));
+    };
+    const f = createInterceptor(
+      { fetch: [{ match: "GET /a" }] },
+      { fetch: base, baseUrl: "https://a.test/", mode: "ci" },
+    );
+    await expect(f("/a")).rejects.toThrow("sync failure");
+    expect(await (await f("/a")).json()).toEqual({});
+  });
+
+  it("a batch whose base fetch throws synchronously rejects every caller", async () => {
+    const clock = manualTimers();
+    const f = createInterceptor(
+      {
+        fetch: [
+          { match: "GET /i", batch: { param: "ids", op: "setUnion", windowMs: 8, split: splitById() } },
+        ],
+      },
+      {
+        fetch: () => {
+          throw new TypeError("sync failure");
+        },
+        baseUrl: "https://a.test/",
+        mode: "ci",
+        ...clock,
+      },
+    );
+    const ps = [f("/i?ids=1"), f("/i?ids=2")].map((p) =>
+      p.then(
+        () => "ok",
+        (e: Error) => e.message,
+      ),
+    );
+    await clock.advance(8);
+    expect(await Promise.all(ps)).toEqual(["sync failure", "sync failure"]);
+  });
+
+  it("an uncloneable response fails every dedupe caller instead of hanging them", async () => {
+    const used = new Response("{}");
+    await used.text();
+    const f = createInterceptor(
+      { fetch: [{ match: "GET /a" }] },
+      { fetch: async () => used, baseUrl: "https://a.test/", mode: "ci" },
+    );
+    const ps = [f("/a"), f("/a")].map((p) =>
+      p.then(
+        () => "ok",
+        () => "rejected",
+      ),
+    );
+    expect(await Promise.all(ps)).toEqual(["rejected", "rejected"]);
+  });
+
+  it("never throws synchronously, even for an invalid URL", async () => {
+    const f = createInterceptor(
+      { fetch: [] },
+      { fetch: async () => new Response(""), baseUrl: "https://a.test/", mode: "ci" },
+    );
+    let p: Promise<Response> | undefined;
+    expect(() => {
+      p = f("http://[bad");
+    }).not.toThrow();
+    await expect(p).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("a split result that is not JSON fails only that caller", async () => {
+    const api = mockApi();
+    const clock = manualTimers();
+    const split = (res: unknown, ids: readonly string[]) =>
+      ids.includes("1") ? { big: 1n } : splitById()(res, ids);
+    const f = createInterceptor(
+      { fetch: [{ match: "GET /api/items", batch: { param: "ids", op: "setUnion", windowMs: 8, split } }] },
+      { fetch: api.fetch, baseUrl: "https://a.test/", mode: "ci", ...clock },
+    );
+    const ps = [f("/api/items?ids=1"), f("/api/items?ids=2")].map((p) =>
+      p.then(
+        (r) => r.json(),
+        (e: Error) => e.name,
+      ),
+    );
+    await clock.advance(8);
+    expect(await Promise.all(ps)).toEqual(["BatchSplitError", [{ id: 2, name: "item 2" }]]);
+  });
+});

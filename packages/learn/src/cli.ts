@@ -14,6 +14,22 @@ const USAGE = `usage: si learn --har <traffic.har> [--out interceptor.rules.ts] 
   --required     identical comparisons needed before a rule is verified (default 200)
   --date         date written into provenance comments (default: today)`;
 
+/**
+ * Move recorded URLs onto the shadow-base origin by setting their parts, so a recorded path such as
+ * "//attacker.example/x" can never resolve to another host. Anything that would leave it is dropped.
+ */
+export function onOrigin(urls: readonly URL[], base: string): URL[] {
+  const origin = new URL(base).origin;
+  return urls
+    .map((u) => {
+      const r = new URL(base);
+      r.pathname = u.pathname;
+      r.search = u.search;
+      return r;
+    })
+    .filter((r) => r.origin === origin);
+}
+
 /** Entry point of the `si` binary. Returns the process exit code. */
 export async function main(argv: readonly string[], log: (s: string) => void = console.log): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -71,7 +87,7 @@ export async function main(argv: readonly string[], log: (s: string) => void = c
       return 2;
     }
   }
-  if (base) requests = requests.map((u) => new URL(u.pathname + u.search, base));
+  if (base) requests = onOrigin(requests, base);
   const f = base
     ? (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init)
     : () => Promise.reject(new Error("no --shadow-base"));

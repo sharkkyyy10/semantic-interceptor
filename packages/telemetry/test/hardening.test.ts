@@ -104,3 +104,90 @@ describe("mergePayloads on untrusted input", () => {
     expect(invalid).toHaveLength(5);
   });
 });
+
+describe("untrusted values in track()", () => {
+  it("drops values that cannot travel as JSON instead of throwing or losing the flush", () => {
+    const t = memoryTransport();
+    const b = createBatcher(
+      {
+        telemetry: [
+          {
+            event: "e",
+            fold: { count: "count", v: "max", tags: "listConcat" },
+            by: (ev) =>
+              ev.k === "boom"
+                ? (() => {
+                    throw new Error("key");
+                  })()
+                : String(ev.k ?? ""),
+          },
+        ],
+      },
+      { mode: "ci", transport: t, document: null, setInterval: () => 0, clearInterval: () => undefined },
+    );
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => {
+      b.track({ type: "e", v: Number.NaN, tags: 1n });
+      b.track({ type: "e", v: 3, tags: cyclic });
+      b.track({ type: "other", payload: 2n });
+      b.track({ type: "e", k: "boom", v: 9 });
+      b.track({ type: "e", v: 4, tags: "ok" });
+    }).not.toThrow();
+    const p = b.flush();
+    expect(p).not.toBeNull();
+    expect(b.stats.dropped).toBe(5);
+    expect(t.sent).toHaveLength(1);
+    const s = [
+      ...mergePayloads(
+        b.rules,
+        t.sent.map((x) => JSON.parse(x)),
+      ).values(),
+    ];
+    // Three "e" events are counted: the one whose key function threw was dropped whole.
+    expect(s.reduce((a, x) => a + x.n, 0)).toBe(3);
+  });
+});
+
+describe("mismatched or extreme sketches in payloads", () => {
+  const compiled = createBatcher(
+    { telemetry: [{ event: "e", fold: { u: "hll", d: "tdigest", count: "count" } }] },
+    { mode: "ci", transport: memoryTransport(), ...quiet },
+  ).rules;
+  const mk = (fields: Record<string, unknown>, n = 1) => ({
+    v: 1,
+    t0: 0,
+    t1: 0,
+    raw: [],
+    batches: [{ event: "e", n, fields }],
+  });
+
+  it("rejects a sketch with another precision or delta instead of crashing the merge", () => {
+    const invalid: string[] = [];
+    const out = mergePayloads(
+      compiled,
+      [
+        mk({ u: { p: 12, s: [] } }),
+        mk({ u: { p: 4, s: [] } }),
+        mk({ d: { d: 100, n: 1, lo: 1, hi: 1, c: [1, 1] } }),
+        mk({ d: { d: 50, n: 1, lo: 2, hi: 2, c: [2, 1] } }),
+        mk({ d: { d: 1e308, n: 1, lo: 2, hi: 2, c: [2, 1] } }),
+      ],
+      { onInvalid: (i) => invalid.push(i.reason) },
+    );
+    expect(out.get(JSON.stringify(["e"]))?.n).toBe(2);
+    expect(invalid).toHaveLength(3);
+  });
+
+  it("rejects counts beyond safe integers", () => {
+    const invalid: string[] = [];
+    mergePayloads(
+      compiled,
+      [mk({ count: 1e308 }), mk({}, 1e308), mk({ d: { d: 100, n: 1e308, lo: 1, hi: 1, c: [1, 1e308] } })],
+      {
+        onInvalid: (i) => invalid.push(i.reason),
+      },
+    );
+    expect(invalid).toHaveLength(3);
+  });
+});

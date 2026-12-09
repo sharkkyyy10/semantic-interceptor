@@ -30,5 +30,6 @@ for (let i = 0; i < 3; i++) {
   }));
   await rec.fetch(`${O}/t`, { method: "POST", body: JSON.stringify(events) });
 }
+await rec.settled();
 writeFileSync(new URL("./traffic.har", import.meta.url), `${JSON.stringify(rec.toHar(), null, 1)}\n`);
 console.log("wrote traffic.har");

@@ -47,7 +47,11 @@ function compress(means: number[], weights: number[], delta: number, n: number):
     const w = weights[i] as number;
     const proposed = curW + w;
     if ((before + proposed) / n <= qLimit) {
-      curM += ((m - curM) * w) / proposed;
+      const gap = m - curM;
+      // Means far apart (e.g. -1e308 and 1e308) overflow the gap; weight the means directly instead.
+      curM = Number.isFinite(gap)
+        ? curM + (gap * w) / proposed
+        : curM * (curW / proposed) + m * (w / proposed);
       curW = proposed;
     } else {
       outM.push(curM);
@@ -119,7 +123,15 @@ export function tdAdd(d: TDigest, values: readonly number[]): TDigest {
 
 /** Interpolate from x to y, clamped to [x, y]: rounding must never overshoot, or quantiles stop being monotone. */
 function lerp(x: number, y: number, f: number): number {
-  return Math.min(y, Math.max(x, x + (y - x) * f));
+  const span = y - x;
+  const v = Number.isFinite(span) ? x + span * f : x * (1 - f) + y * f;
+  return Math.min(y, Math.max(x, v));
+}
+
+/** (x - a) / (b - a) without overflow for extreme a and b. */
+function frac(x: number, a: number, b: number): number {
+  const r = (x - a) / (b - a);
+  return Number.isFinite(r) ? r : (x / 2 - a / 2) / (b / 2 - a / 2);
 }
 
 /** Estimated value at quantile q in [0, 1]. Monotone in q. */
@@ -165,18 +177,18 @@ export function tdCdf(d: TDigest, x: number): number {
   const last = d.means.length - 1;
   const m0 = d.means[0] as number;
   const w0 = d.weights[0] as number;
-  if (x < m0) return m0 === d.min ? 0 : ((x - d.min) / (m0 - d.min)) * (w0 / 2 / d.n);
+  if (x < m0) return m0 === d.min ? 0 : frac(x, d.min, m0) * (w0 / 2 / d.n);
   let cum = w0 / 2;
   for (let i = 0; i < last; i++) {
     const mi = d.means[i] as number;
     const mj = d.means[i + 1] as number;
     const step = ((d.weights[i] as number) + (d.weights[i + 1] as number)) / 2;
-    if (x < mj) return (cum + (mj === mi ? 0 : (step * (x - mi)) / (mj - mi))) / d.n;
+    if (x < mj) return (cum + (mj === mi ? 0 : step * frac(x, mi, mj))) / d.n;
     cum += step;
   }
   const ml = d.means[last] as number;
   const wl = d.weights[last] as number;
-  return (cum + (d.max === ml ? 0 : ((x - ml) / (d.max - ml)) * (wl / 2))) / d.n;
+  return (cum + (d.max === ml ? 0 : frac(x, ml, d.max) * (wl / 2))) / d.n;
 }
 
 /** Quantiles probed by the approximate equality. */
@@ -225,8 +237,13 @@ export function tdDecode(j: Json): TDigest {
   const o = j as { d?: unknown; n?: unknown; lo?: unknown; hi?: unknown; c?: unknown };
   const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
   if (!finite(o.d) || o.d <= 0) throw new TypeError("tdigest: bad delta");
-  if (typeof o.n !== "number" || !Number.isInteger(o.n) || o.n < 0) throw new TypeError("tdigest: bad count");
-  if (!Array.isArray(o.c) || o.c.length % 2 !== 0) throw new TypeError("tdigest: bad centroids");
+  if (typeof o.n !== "number" || !Number.isSafeInteger(o.n) || o.n < 0)
+    throw new TypeError("tdigest: bad count");
+  if ((o.d as number) > 1e6) throw new TypeError("tdigest: delta too large");
+  // A compressed digest has about delta / 2 centroids; allow generous slack, but bound the work.
+  if (!Array.isArray(o.c) || o.c.length % 2 !== 0 || o.c.length / 2 > 4 * o.d + 64) {
+    throw new TypeError("tdigest: bad centroids");
+  }
   const empty = tdEmpty(o.d);
   if (o.n === 0) {
     if (o.c.length !== 0) throw new TypeError("tdigest: centroids without count");
@@ -285,7 +302,11 @@ export function tdigest(delta = 100): Operator<TDigest, number> {
       max: d.n ? d.max : null,
     }),
     encode: tdEncode,
-    decode: tdDecode,
+    decode: (j) => {
+      const d = tdDecode(j);
+      if (d.delta !== delta) throw new TypeError(`tdigest: expected delta ${delta}, got ${d.delta}`);
+      return d;
+    },
   };
   cache.set(delta, op);
   return op;

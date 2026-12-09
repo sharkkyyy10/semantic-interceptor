@@ -204,7 +204,12 @@ export function hll(p = 12): Operator<Hll, string | number> {
       ),
     finalize: hllEstimate,
     encode: hllEncode,
-    decode: hllDecode,
+    // A sketch of another precision cannot be merged: reject it at decode time, not at merge time.
+    decode: (j) => {
+      const h = hllDecode(j);
+      if (h.p !== p) throw new TypeError(`hll: expected precision ${p}, got ${h.p}`);
+      return h;
+    },
   };
   cache.set(p, op);
   return op;

@@ -31,6 +31,7 @@ export async function runLearned(onRow: (v: Verdict) => void, seed = 9): Promise
   await rec.fetch(`${ORIGIN}/api/users/42`);
   t += 15;
   await rec.fetch(`${ORIGIN}/api/users/42`);
+  await rec.settled();
   const exchanges = parseHar(rec.toHar());
   const candidates = proposeRules(exchanges);
   for (const c of candidates) onRow({ candidate: c, status: "proposed", comparisons: 0, mismatches: 0 });

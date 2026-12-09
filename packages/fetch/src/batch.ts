@@ -1,5 +1,5 @@
 import type { CompiledBatch } from "@semantic-interceptor/core";
-import { abortReason, type Env, safeCall } from "./dedupe.js";
+import { abortReason, attempt, type Env, safeCall } from "./dedupe.js";
 import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
 import { withParam } from "./split.js";
 
@@ -146,7 +146,8 @@ export class Batcher {
     if (live.length === 1) {
       const only = live[0] as Member;
       // Nothing to merge: send the caller's own request, with its own options, untouched.
-      this.sendOne(only.url, only.init, win.method, win.controller.signal).then(
+      const controller = win.controller;
+      attempt(() => this.sendOne(only.url, only.init, win.method, controller.signal)).then(
         (res) => this.finish(only, res),
         (err) => this.finish(only, undefined, err),
       );
@@ -163,7 +164,8 @@ export class Batcher {
       at: this.env.now(),
     };
     this.env.stats.batched += live.length;
-    this.sendOne(url, (live[0] as Member).init, win.method, win.controller.signal).then(
+    const controller = win.controller;
+    attempt(() => this.sendOne(url, (live[0] as Member).init, win.method, controller.signal)).then(
       (res) =>
         this.distribute(live, res, rec).catch((err: unknown) => {
           for (const m of live) this.finish(m, undefined, err);
@@ -213,8 +215,23 @@ export class Batcher {
         this.finish(m, undefined, new BatchSplitError(`${this.ruleName}: split failed`, { cause }));
         continue;
       }
+      let text: string | undefined;
+      try {
+        text = JSON.stringify(part);
+      } catch (cause) {
+        this.finish(
+          m,
+          undefined,
+          new BatchSplitError(`${this.ruleName}: split result is not JSON`, { cause }),
+        );
+        continue;
+      }
+      if (text === undefined) {
+        this.finish(m, undefined, new BatchSplitError(`${this.ruleName}: split returned nothing`));
+        continue;
+      }
       parts.push({ url: m.url.href, ids: m.ids, part });
-      this.finish(m, tagResponse(new Response(JSON.stringify(part), init), rec));
+      this.finish(m, tagResponse(new Response(text, init), rec));
     }
     safeCall(this.env.onProvenance, rec);
     safeCall(this.observer, { rule: this.ruleName, members: parts, merged, sent: rec.sent.url });

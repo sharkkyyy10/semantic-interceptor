@@ -49,7 +49,7 @@ export function decodeField(op: AnyOperator, json: Json): unknown {
   const isNum = (x: unknown): x is number => typeof x === "number" && !Number.isNaN(x);
   switch (op.name) {
     case "count":
-      if (!isNum(v) || !Number.isInteger(v) || v < 0)
+      if (!isNum(v) || !Number.isSafeInteger(v) || v < 0)
         throw new TypeError("count: expected a non-negative integer");
       return v;
     case "sum":
@@ -130,7 +130,7 @@ export function mergePayloads(
         typeof b.event !== "string" ||
         (b.key !== undefined && typeof b.key !== "string") ||
         typeof b.n !== "number" ||
-        !Number.isInteger(b.n) ||
+        !Number.isSafeInteger(b.n) ||
         b.n < 0 ||
         b.fields === null ||
         typeof b.fields !== "object" ||
@@ -158,15 +158,23 @@ export function mergePayloads(
         }
       }
       const id = groupKey(b.event, b.key);
-      let s = out.get(id);
-      if (!s) {
-        s = { event: b.event, ...(b.key !== undefined ? { key: b.key } : {}), n: 0, values: new Map() };
-        out.set(id, s);
+      const prev = out.get(id);
+      // Merge into a copy and commit only if every field merged: a failure cannot half-apply a batch.
+      const values = new Map(prev?.values ?? []);
+      const n = (prev?.n ?? 0) + b.n;
+      try {
+        for (const [field, op, v] of decoded)
+          values.set(field, values.has(field) ? op.combine(values.get(field), v) : v);
+        if (!Number.isSafeInteger(n)) throw new TypeError("event count overflow");
+      } catch (err) {
+        invalid({
+          payload: pi,
+          batch: bi,
+          reason: `merge failed: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        return;
       }
-      s.n += b.n;
-      for (const [field, op, v] of decoded) {
-        s.values.set(field, s.values.has(field) ? op.combine(s.values.get(field), v) : v);
-      }
+      out.set(id, { event: b.event, ...(b.key !== undefined ? { key: b.key } : {}), n, values });
     });
   });
   return out;

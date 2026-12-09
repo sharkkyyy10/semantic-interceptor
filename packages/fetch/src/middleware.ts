@@ -6,7 +6,7 @@ import {
   type RulesConfig,
 } from "@semantic-interceptor/core";
 import { Batcher, type BatchObserver } from "./batch.js";
-import { DedupeTable, type Env, type InterceptorStats } from "./dedupe.js";
+import { attempt, DedupeTable, type Env, type InterceptorStats } from "./dedupe.js";
 import type { ProvenanceRecord } from "./provenance.js";
 import { listParam, withoutParam } from "./split.js";
 
@@ -95,7 +95,7 @@ export function createInterceptor(
     return { compiled: c, dedupe, ...(batcher ? { batcher } : {}) };
   });
 
-  const intercepted = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const handle = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     stats.calls += 1;
     const isRequest = typeof Request !== "undefined" && input instanceof Request;
     const method = (init?.method ?? (isRequest ? input.method : "GET")).toUpperCase();
@@ -139,6 +139,9 @@ export function createInterceptor(
     return baseFetch(isRequest ? input : url.href, init);
   };
 
+  // Like fetch itself, never throw synchronously (an invalid URL, a throwing rule key): reject instead.
+  const intercepted = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    attempt(() => handle(input, init));
   return Object.assign(intercepted, { stats, rules: compiled, base: baseFetch });
 }
 

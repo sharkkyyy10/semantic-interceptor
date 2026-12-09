@@ -40,6 +40,25 @@ export interface BatcherOptions {
   readonly onError?: (error: unknown, payload: Payload) => void;
 }
 
+const NUMERIC = new Set(["sum", "min", "max", "mean", "tdigest"]);
+
+/** Whether a raw value can be folded by an operator and still travel as JSON. */
+function acceptable(op: string, v: unknown): boolean {
+  if (NUMERIC.has(op)) return typeof v === "number" && Number.isFinite(v);
+  if (op === "hll") return typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
+  return toJson(v) !== undefined;
+}
+
+/** A JSON copy of a value, or undefined when it has none (BigInt, cycles, a throwing toJSON). */
+function toJson(v: unknown): Json | undefined {
+  try {
+    const text = JSON.stringify(v);
+    return text === undefined ? undefined : (JSON.parse(text) as Json);
+  } catch {
+    return undefined;
+  }
+}
+
 export type FlushReason = "interval" | "size" | "hidden" | "manual";
 
 interface FieldAcc {
@@ -64,6 +83,8 @@ export interface BatcherStats {
   byReason: Record<FlushReason, number>;
   /** Payloads the transport failed to send (thrown or rejected). */
   failed: number;
+  /** Events or field values dropped because they could not be sent as JSON. */
+  dropped: number;
 }
 
 export interface TelemetryBatcher {
@@ -100,6 +121,7 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
     bytes: 0,
     byReason: { interval: 0, size: 0, hidden: 0, manual: 0 },
     failed: 0,
+    dropped: 0,
   };
 
   const drain = (f: FieldAcc): void => {
@@ -113,9 +135,24 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
     pending += 1;
     const rule = byEvent.get(event.type);
     if (!rule) {
-      raw.push(JSON.parse(JSON.stringify(event)) as Json);
+      const copy = toJson(event);
+      if (copy === undefined) {
+        stats.dropped += 1;
+        pending -= 1;
+        return;
+      }
+      raw.push(copy);
     } else {
-      const key = rule.rule.by ? rule.rule.by(event) : undefined;
+      let key: string | undefined;
+      try {
+        const k = rule.rule.by ? rule.rule.by(event) : undefined;
+        key = k === undefined ? undefined : String(k);
+      } catch {
+        // A throwing key function drops the event; it must not throw into the caller.
+        stats.dropped += 1;
+        pending -= 1;
+        return;
+      }
       const id = groupKey(event.type, key);
       let g = groups.get(id);
       if (!g) {
@@ -134,6 +171,11 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
         const isCount = f.op.name === "count";
         const v = event[name];
         if (!isCount && (v === undefined || v === null)) continue;
+        // Values that could not travel as JSON (NaN, BigInt, cycles ...) are dropped, never thrown.
+        if (!isCount && !acceptable(f.op.name, v)) {
+          stats.dropped += 1;
+          continue;
+        }
         f.buffer.push(v);
         f.inputs += 1;
         if (f.buffer.length >= chunk) drain(f);
@@ -164,7 +206,19 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
     raw = [];
     pending = 0;
     t0 = t1;
-    const body = JSON.stringify(payload);
+    let body: string;
+    try {
+      body = JSON.stringify(payload);
+    } catch (error) {
+      // Unreachable for validated inputs, but a flush must never throw into track() or a timer.
+      stats.failed += 1;
+      try {
+        options.onError?.(error, payload);
+      } catch {
+        // ignored, as below
+      }
+      return payload;
+    }
     stats.flushes += 1;
     stats.byReason[reason] += 1;
     stats.bytes += new TextEncoder().encode(body).length;

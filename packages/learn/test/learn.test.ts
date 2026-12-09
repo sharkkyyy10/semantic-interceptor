@@ -106,6 +106,7 @@ describe("recorder", () => {
   it("records traffic as HAR that parses back", async () => {
     const rec = createRecorder(fixtureApi().fetch, () => Date.parse("2026-12-01T00:00:00Z"));
     await rec.fetch("https://a.example/api/items?ids=1,2");
+    await rec.settled();
     const [e] = parseHar(rec.toHar());
     expect(e?.url.href).toBe("https://a.example/api/items?ids=1,2");
     expect(JSON.parse(e?.responseText ?? "")).toHaveLength(2);
