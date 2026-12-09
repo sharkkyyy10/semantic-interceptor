@@ -48,6 +48,22 @@ test.describe("interactive figure", () => {
     expect(renders).toBeLessThan(200);
   });
 
+  test("learned rules lane: items verified, order-dependent endpoint rejected", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Learn from traffic" }).click();
+    const items = page.locator('#learn-list li:has-text("batch GET /api/items")');
+    const rank = page.locator('#learn-list li:has-text("batch GET /api/rank")');
+    await expect(items).toHaveAttribute("data-status", "verified", { timeout: 30_000 });
+    const text = (await items.textContent()) ?? "";
+    expect(Number(/verified ✓ (\d+) identical comparisons/.exec(text)?.[1])).toBeGreaterThanOrEqual(200);
+    expect(text).toContain("0 mismatches");
+    await expect(rank).toHaveAttribute("data-status", "rejected", { timeout: 30_000 });
+    await expect(page.locator('#learn-list li:has-text("dedupe GET /api/users/:id")')).toHaveAttribute(
+      "data-status",
+      "verified",
+    );
+  });
+
   test("results chart and tables are drawn from the committed result files", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#chart-pareto svg.chart")).toBeVisible();

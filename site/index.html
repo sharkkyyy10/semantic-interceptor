@@ -94,6 +94,21 @@
           <p class="stats mono" id="ui-stats" aria-live="polite">Counter (sum), cursor (last) and selection (set union).</p>
           <p class="badge mono" id="ui-badge" aria-live="polite"></p>
         </article>
+
+        <article class="lane" id="lane-learned" aria-labelledby="learn-h">
+          <div class="lane-head">
+            <h3 id="learn-h">Learned rules</h3>
+            <div class="controls">
+              <button type="button" id="learn-run">Learn from traffic</button>
+            </div>
+          </div>
+          <p class="lede">
+            Record traffic, propose rules, then verify each one in shadow mode: merged and original requests are
+            both sent and compared. A rule is promoted after 200 identical comparisons; one mismatch rejects it.
+            <code>/api/rank</code> looks batchable but answers depend on the batch, so it must fail.
+          </p>
+          <ul class="rules" id="learn-list" aria-live="polite"></ul>
+        </article>
       </section>
 
       <section aria-labelledby="abs-h">

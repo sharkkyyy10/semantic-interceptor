@@ -1,6 +1,6 @@
-import type { Operator } from "../algebra";
-import type { Json } from "../json";
-import { int, type Rng } from "../random";
+import type { Operator } from "../algebra.js";
+import type { Json } from "../json.js";
+import { int, type Rng } from "../random.js";
 
 /** A HyperLogLog sketch: 2^p one-byte registers. Values are immutable; operations copy. */
 export interface Hll {

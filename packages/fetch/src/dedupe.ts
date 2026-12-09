@@ -1,4 +1,4 @@
-import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance";
+import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
 
 /** What the interceptor needs from its environment. Injected so tests and benchmarks are deterministic. */
 export interface Env {

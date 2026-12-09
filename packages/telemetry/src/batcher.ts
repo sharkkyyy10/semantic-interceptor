@@ -9,8 +9,8 @@ import {
   type RulesConfig,
   setOwn,
 } from "@semantic-interceptor/core";
-import { encodeField, groupKey, type Payload, type PayloadBatch } from "./flush";
-import type { Transport } from "./transport";
+import { encodeField, groupKey, type Payload, type PayloadBatch } from "./flush.js";
+import type { Transport } from "./transport.js";
 
 /** A telemetry event: a type plus fields. */
 export interface TelemetryEvent {

@@ -8,7 +8,7 @@ export {
   type FlushReason,
   type TelemetryBatcher,
   type TelemetryEvent,
-} from "./batcher";
+} from "./batcher.js";
 export {
   decodeField,
   encodeField,
@@ -17,5 +17,5 @@ export {
   type Payload,
   type PayloadBatch,
   type Summary,
-} from "./flush";
-export { beaconTransport, memoryTransport, type Transport } from "./transport";
+} from "./flush.js";
+export { beaconTransport, memoryTransport, type Transport } from "./transport.js";

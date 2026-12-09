@@ -10,7 +10,7 @@ import {
   type RulesConfig,
   setOwn,
 } from "@semantic-interceptor/core";
-import { microtask, type Scheduler } from "./frame";
+import { microtask, type Scheduler } from "./frame.js";
 
 export interface StoreOptions {
   /** When queued updates are folded and applied. Default: microtask. */

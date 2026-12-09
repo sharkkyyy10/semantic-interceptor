@@ -1,4 +1,4 @@
-import type { AnyOperator } from "./algebra";
+import type { AnyOperator } from "./algebra.js";
 
 /** Names of the built-in operators, usable as strings in a rules file. */
 export type BuiltinName =

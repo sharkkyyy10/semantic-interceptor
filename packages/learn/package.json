@@ -1,0 +1,37 @@
+{
+  "name": "@semantic-interceptor/learn",
+  "version": "0.1.0",
+  "description": "Learn coalescing rules from recorded traffic and verify them in shadow mode.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sharkkyyy10/semantic-interceptor.git",
+    "directory": "packages/learn"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "si": "./bin/si.mjs"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@semantic-interceptor/core": "0.1.0",
+    "@semantic-interceptor/fetch": "0.1.0"
+  }
+}

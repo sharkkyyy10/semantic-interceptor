@@ -10,8 +10,8 @@ import {
   patch,
   setUnion,
   sum,
-} from "./algebra";
-import { assertLawful } from "./laws";
+} from "./algebra.js";
+import { assertLawful } from "./laws.js";
 import type {
   BatchSpec,
   BuiltinName,
@@ -20,9 +20,9 @@ import type {
   RulesConfig,
   StateRule,
   TelemetryRule,
-} from "./rules";
-import { hll } from "./sketch/hll";
-import { tdigest } from "./sketch/tdigest";
+} from "./rules.js";
+import { hll } from "./sketch/hll.js";
+import { tdigest } from "./sketch/tdigest.js";
 
 /**
  * Where rules are compiled: `dev` and `ci` run the 200-case law check on every operator and

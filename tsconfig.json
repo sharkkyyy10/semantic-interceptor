@@ -1,11 +1,26 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/fetch" },
-    { "path": "packages/telemetry" },
-    { "path": "packages/state" },
-    { "path": "packages/react" },
-    { "path": "tsconfig.tests.json" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/fetch"
+    },
+    {
+      "path": "packages/telemetry"
+    },
+    {
+      "path": "packages/state"
+    },
+    {
+      "path": "packages/react"
+    },
+    {
+      "path": "packages/learn"
+    },
+    {
+      "path": "tsconfig.tests.json"
+    }
   ]
 }

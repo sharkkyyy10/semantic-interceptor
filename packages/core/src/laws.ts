@@ -1,6 +1,6 @@
-import { type AnyOperator, actOn, type Operator, opEq } from "./algebra";
-import { deepEqual } from "./json";
-import { mulberry32, type Rng } from "./random";
+import { type AnyOperator, actOn, type Operator, opEq } from "./algebra.js";
+import { deepEqual } from "./json.js";
+import { mulberry32, type Rng } from "./random.js";
 
 export type LawName = "associativity" | "identity" | "commutativity" | "idempotence" | "action";
 

@@ -1,5 +1,5 @@
-import { deepEqual, getOwn, isPlainObject, type Json, setOwn } from "./json";
-import { int, pick, type Rng } from "./random";
+import { deepEqual, getOwn, isPlainObject, type Json, setOwn } from "./json.js";
+import { int, pick, type Rng } from "./random.js";
 
 /** Algebraic properties an operator declares. Associativity is mandatory. */
 export interface OperatorProps {

@@ -9,6 +9,7 @@
     "packages/telemetry",
     "packages/state",
     "packages/react",
+    "packages/learn",
     "site"
   ],
   "engines": {

@@ -21,8 +21,15 @@ export function idsOf(url: URL): number[] {
   return out;
 }
 
-/** The exact body the API answers for a URL: the items, in request order. */
+/**
+ * The exact body the API answers for a URL. /api/items returns the items in request order;
+ * /api/rank is deliberately not batchable (each item carries its position in the request);
+ * /api/users/:id returns one user.
+ */
 export function answer(url: URL): string {
+  if (url.pathname === "/api/rank") return JSON.stringify(idsOf(url).map((id, rank) => ({ id, rank })));
+  const user = /^\/api\/users\/(\d+)$/.exec(url.pathname);
+  if (user) return JSON.stringify({ id: Number(user[1]), name: `User ${user[1]}` });
   return JSON.stringify(idsOf(url).map(item));
 }
 

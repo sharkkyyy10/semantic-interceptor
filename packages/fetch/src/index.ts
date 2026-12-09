@@ -1,8 +1,8 @@
 /** Package version, kept in step with package.json. */
 export const VERSION = "0.1.0";
 
-export { type BatchObserver, BatchSplitError } from "./batch";
-export type { InterceptorStats } from "./dedupe";
-export { createInterceptor, type InterceptedFetch, type InterceptorOptions } from "./middleware";
-export { type ProvenanceRecord, provenanceOf } from "./provenance";
-export { listParam, splitById, splitByKey, withoutParam, withParam } from "./split";
+export { type BatchObserver, BatchSplitError } from "./batch.js";
+export type { InterceptorStats } from "./dedupe.js";
+export { createInterceptor, type InterceptedFetch, type InterceptorOptions } from "./middleware.js";
+export { type ProvenanceRecord, provenanceOf } from "./provenance.js";
+export { listParam, splitById, splitByKey, withoutParam, withParam } from "./split.js";

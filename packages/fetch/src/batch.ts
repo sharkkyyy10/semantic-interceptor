@@ -1,7 +1,7 @@
 import type { CompiledBatch } from "@semantic-interceptor/core";
-import { abortReason, type Env } from "./dedupe";
-import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance";
-import { withParam } from "./split";
+import { abortReason, type Env } from "./dedupe.js";
+import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
+import { withParam } from "./split.js";
 
 /** Raised to every caller of a batch whose merged response could not be split. */
 export class BatchSplitError extends Error {

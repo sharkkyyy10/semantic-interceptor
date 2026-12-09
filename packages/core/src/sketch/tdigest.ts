@@ -1,6 +1,6 @@
-import type { Operator } from "../algebra";
-import type { Json } from "../json";
-import { int, type Rng } from "../random";
+import type { Operator } from "../algebra.js";
+import type { Json } from "../json.js";
+import { int, type Rng } from "../random.js";
 
 /**
  * A merging t-digest (Dunning, k1 scale function). Centroids are kept sorted by mean.

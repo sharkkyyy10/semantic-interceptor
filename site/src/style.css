@@ -366,3 +366,43 @@ th {
     justify-self: center;
   }
 }
+.rules {
+  list-style: none;
+  padding: 0;
+  margin: var(--s2) 0 0;
+}
+.rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(4rem, 1fr);
+  gap: 4px var(--s2);
+  align-items: center;
+  padding: var(--s1) 0;
+  border-bottom: 1px solid var(--grid);
+}
+.rule-status {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+.rules li[data-status="verified"] .rule-status {
+  color: var(--ok);
+}
+.rules li[data-status="rejected"] .rule-status {
+  color: var(--bad);
+}
+.bar {
+  height: 8px;
+  background: var(--grid);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.rules li[data-status="rejected"] .bar > span {
+  background: var(--bad);
+}

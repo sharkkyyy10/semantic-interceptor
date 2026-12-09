@@ -12,3 +12,4 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 *.tgz
+packages/learn/test/.emitted/

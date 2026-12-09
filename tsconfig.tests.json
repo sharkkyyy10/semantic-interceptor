@@ -25,6 +25,9 @@
     },
     {
       "path": "packages/react"
+    },
+    {
+      "path": "packages/learn"
     }
   ]
 }

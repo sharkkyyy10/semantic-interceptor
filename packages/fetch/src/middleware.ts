@@ -5,10 +5,10 @@ import {
   compile,
   type RulesConfig,
 } from "@semantic-interceptor/core";
-import { Batcher, type BatchObserver } from "./batch";
-import { DedupeTable, type Env, type InterceptorStats } from "./dedupe";
-import type { ProvenanceRecord } from "./provenance";
-import { listParam, withoutParam } from "./split";
+import { Batcher, type BatchObserver } from "./batch.js";
+import { DedupeTable, type Env, type InterceptorStats } from "./dedupe.js";
+import type { ProvenanceRecord } from "./provenance.js";
+import { listParam, withoutParam } from "./split.js";
 
 export interface InterceptorOptions {
   /** The fetch to wrap. Default: globalThis.fetch. */
