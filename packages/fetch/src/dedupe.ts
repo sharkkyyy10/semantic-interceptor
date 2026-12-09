@@ -21,6 +21,26 @@ export interface InterceptorStats {
   batched: number;
 }
 
+/**
+ * Call an observer without letting it break the interceptor: a hook that throws must never leave
+ * callers pending or change what they receive. The error is reported instead of thrown.
+ */
+export function safeCall<A extends unknown[]>(fn: ((...args: A) => void) | undefined, ...args: A): void {
+  if (!fn) return;
+  try {
+    fn(...args);
+  } catch (err) {
+    reportHookError(err);
+  }
+}
+
+/** Surface a hook's error without throwing: reportError in browsers, console.error elsewhere. */
+export function reportHookError(err: unknown): void {
+  const report = (globalThis as { reportError?: (e: unknown) => void }).reportError;
+  if (report) report(err);
+  else console.error(err);
+}
+
 export function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("This operation was aborted", "AbortError");
 }
@@ -116,7 +136,7 @@ export class DedupeTable {
         sent: { method: req.method, url: req.url },
         at: this.env.now(),
       };
-      this.env.onProvenance?.(rec);
+      safeCall(this.env.onProvenance, rec);
     }
     live.forEach((w, i) => {
       const r = responses[i] as Response;

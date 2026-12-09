@@ -90,7 +90,11 @@ export function tdMerge(a: TDigest, b: TDigest): TDigest {
 
 /** Add many raw values in one pass (sort once, then merge). */
 export function tdAdd(d: TDigest, values: readonly number[]): TDigest {
-  const xs = values.filter((v) => Number.isFinite(v)).sort((x, y) => x - y);
+  // "+ 0" turns -0 into 0: JSON cannot carry -0, and encode/decode must round-trip exactly.
+  const xs = values
+    .filter((v) => Number.isFinite(v))
+    .map((v) => v + 0)
+    .sort((x, y) => x - y);
   if (xs.length === 0) return d;
   const fresh: TDigest = {
     delta: d.delta,
@@ -211,18 +215,41 @@ export function tdEncode(d: TDigest): Json {
   return d.n === 0 ? { d: d.delta, n: 0, c: [] } : { d: d.delta, n: d.n, lo: d.min, hi: d.max, c };
 }
 
+/**
+ * Decode compact JSON, strictly: the input may come from an untrusted client. Throws TypeError unless
+ * centroids are finite, sorted, positively weighted, sum to n, and lie within [lo, hi].
+ */
 export function tdDecode(j: Json): TDigest {
-  const o = j as { d?: number; n?: number; lo?: number; hi?: number; c?: number[] };
-  const empty = tdEmpty(o.d ?? 100);
-  if (!o.n) return empty;
+  if (j === null || typeof j !== "object" || Array.isArray(j))
+    throw new TypeError("tdigest: expected an object");
+  const o = j as { d?: unknown; n?: unknown; lo?: unknown; hi?: unknown; c?: unknown };
+  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  if (!finite(o.d) || o.d <= 0) throw new TypeError("tdigest: bad delta");
+  if (typeof o.n !== "number" || !Number.isInteger(o.n) || o.n < 0) throw new TypeError("tdigest: bad count");
+  if (!Array.isArray(o.c) || o.c.length % 2 !== 0) throw new TypeError("tdigest: bad centroids");
+  const empty = tdEmpty(o.d);
+  if (o.n === 0) {
+    if (o.c.length !== 0) throw new TypeError("tdigest: centroids without count");
+    return empty;
+  }
+  if (!finite(o.lo) || !finite(o.hi) || o.lo > o.hi) throw new TypeError("tdigest: bad range");
   const means: number[] = [];
   const weights: number[] = [];
-  const c = o.c ?? [];
-  for (let i = 0; i + 1 < c.length; i += 2) {
-    means.push(c[i] as number);
-    weights.push(c[i + 1] as number);
+  let total = 0;
+  for (let i = 0; i < o.c.length; i += 2) {
+    const m = o.c[i];
+    const w = o.c[i + 1];
+    if (!finite(m) || !finite(w) || w <= 0) throw new TypeError("tdigest: bad centroid");
+    if (m < o.lo || m > o.hi || (means.length > 0 && m < (means[means.length - 1] as number))) {
+      throw new TypeError("tdigest: centroids out of order or range");
+    }
+    means.push(m);
+    weights.push(w);
+    total += w;
   }
-  return { delta: empty.delta, means, weights, n: o.n, min: o.lo ?? Number.NaN, max: o.hi ?? Number.NaN };
+  if (means.length === 0 || Math.abs(total - o.n) > 1e-9 * o.n)
+    throw new TypeError("tdigest: weights do not sum to n");
+  return { delta: empty.delta, means, weights, n: o.n, min: o.lo, max: o.hi };
 }
 
 const cache = new Map<number, Operator<TDigest, number>>();

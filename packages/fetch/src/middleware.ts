@@ -153,14 +153,16 @@ const REQUEST_OPTIONS = [
   "referrerPolicy",
 ] as const;
 
-function varyKey(headers: Headers, vary: readonly string[], init: RequestInit = {}): string {
+function varyKey(headers: Headers, vary: readonly string[] | "*", init: RequestInit = {}): string {
   const opts = REQUEST_OPTIONS.map((k) => `${k}=${String((init as Record<string, unknown>)[k] ?? "")}`).join(
     "&",
   );
-  return `${vary.map((h) => `${h}:${headers.get(h) ?? ""}`).join("\n")}\n${opts}`;
+  // Headers iterate in sorted, lower-cased order, so "*" gives a stable key.
+  const names = vary === "*" ? [...headers.keys()] : vary;
+  return `${names.map((h) => `${JSON.stringify(h)}:${JSON.stringify(headers.get(h) ?? "")}`).join("\n")}\n${opts}`;
 }
 
-function dedupeKey(method: string, url: URL, init: RequestInit, vary: readonly string[]): string {
+function dedupeKey(method: string, url: URL, init: RequestInit, vary: readonly string[] | "*"): string {
   const u = new URL(url.href);
   u.hash = "";
   return `${method} ${u.href}\n${varyKey(new Headers(init.headers), vary, init)}`;

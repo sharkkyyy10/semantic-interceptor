@@ -92,6 +92,13 @@ describe("si CLI", () => {
     expect(await main(["learn", "--har", "x", "--bogus", "1"], quiet)).toBe(2);
     expect(await main(["learn"], quiet)).toBe(2);
     expect(await main(["--help"], quiet)).toBe(0);
+    const har = fileURLToPath(HAR_PATH);
+    expect(await main(["learn", "--har", "/nonexistent.har"], quiet)).toBe(2);
+    expect(await main(["learn", "--har", har, "--required", "abc"], quiet)).toBe(2);
+    expect(await main(["learn", "--har", har, "--required", "0"], quiet)).toBe(2);
+    expect(await main(["learn", "--har", har, "--date", "yesterday"], quiet)).toBe(2);
+    expect(await main(["learn", "--har", har, "--shadow-base", "file:///etc"], quiet)).toBe(2);
+    expect(await main(["learn", "--har", har, "--shadow-base", "not a url"], quiet)).toBe(2);
   });
 });
 

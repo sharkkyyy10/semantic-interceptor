@@ -113,7 +113,8 @@ export interface CompiledFetchRule {
   readonly name: string;
   readonly matcher: CompiledMatcher;
   readonly dedupe: boolean;
-  readonly vary: readonly string[];
+  /** Headers that distinguish requests, or "*" for all of them (the default). */
+  readonly vary: readonly string[] | "*";
   readonly batch?: CompiledBatch;
 }
 
@@ -184,7 +185,7 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
       name: rule.match,
       matcher,
       dedupe: rule.dedupe ?? !unsafe,
-      vary: (rule.vary ?? ["accept", "accept-language", "authorization"]).map((h) => h.toLowerCase()),
+      vary: rule.vary ? rule.vary.map((h) => h.toLowerCase()) : "*",
       ...(batch ? { batch } : {}),
     };
   });

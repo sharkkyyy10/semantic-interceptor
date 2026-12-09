@@ -142,12 +142,43 @@ export function hllEncode(s: Hll): Json {
   return sparseLen < denseLen ? { p: s.p, s: sparse } : { p: s.p, d: toBase64(s.reg) };
 }
 
+/**
+ * Decode compact JSON, strictly: the input may come from an untrusted client. Throws TypeError on
+ * anything `hllEncode` could not have produced (bad precision, out-of-range index or rank, wrong length).
+ */
 export function hllDecode(j: Json): Hll {
-  const o = j as { p?: number; s?: number[]; d?: string };
-  const out = hllEmpty(o.p ?? 12);
+  if (j === null || typeof j !== "object" || Array.isArray(j)) throw new TypeError("hll: expected an object");
+  const o = j as { p?: unknown; s?: unknown; d?: unknown };
+  if (typeof o.p !== "number" || !Number.isInteger(o.p) || o.p < 4 || o.p > 16)
+    throw new TypeError("hll: bad precision");
+  const out = hllEmpty(o.p);
   const reg = new Uint8Array(out.reg);
-  if (typeof o.d === "string") reg.set(fromBase64(o.d).subarray(0, reg.length));
-  for (const v of o.s ?? []) reg[Math.floor(v / 64)] = v % 64;
+  const maxRank = 65 - o.p;
+  if ((o.s === undefined) === (o.d === undefined))
+    throw new TypeError("hll: expected exactly one of s and d");
+  if (o.d !== undefined) {
+    if (typeof o.d !== "string") throw new TypeError("hll: d must be base64");
+    let bytes: Uint8Array;
+    try {
+      bytes = fromBase64(o.d);
+    } catch {
+      throw new TypeError("hll: d is not valid base64");
+    }
+    if (bytes.length !== reg.length) throw new TypeError("hll: wrong register count");
+    if (bytes.some((r) => r > maxRank)) throw new TypeError("hll: register rank out of range");
+    reg.set(bytes);
+  } else {
+    if (!Array.isArray(o.s)) throw new TypeError("hll: s must be an array");
+    for (const v of o.s) {
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 0)
+        throw new TypeError("hll: bad sparse entry");
+      const idx = Math.floor(v / 64);
+      const rank = v % 64;
+      if (idx >= reg.length || rank < 1 || rank > maxRank)
+        throw new TypeError("hll: sparse entry out of range");
+      reg[idx] = Math.max(reg[idx] as number, rank);
+    }
+  }
   return { p: out.p, reg };
 }
 

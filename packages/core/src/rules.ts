@@ -26,7 +26,11 @@ export interface FetchRule {
   readonly key?: (url: URL) => string;
   /** Share identical in-flight requests (same method, URL and `vary` headers). Default true. */
   readonly dedupe?: boolean;
-  /** Request headers that make two requests different. Default: accept, accept-language, authorization. */
+  /**
+   * Request headers that make two requests different. Default: every request header, so requests
+   * from different users (authorization, cookie, API keys ...) never share a response. Give an
+   * explicit list only when other headers are known not to change the answer.
+   */
   readonly vary?: readonly string[];
   readonly batch?: BatchSpec;
   /**

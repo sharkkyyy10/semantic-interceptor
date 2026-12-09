@@ -1,4 +1,12 @@
-import { type AnyOperator, type CompiledRules, getOwn, type Json, setOwn } from "@semantic-interceptor/core";
+import {
+  type AnyOperator,
+  type CompiledRules,
+  canonicalSet,
+  getOwn,
+  type Json,
+  type SetItem,
+  setOwn,
+} from "@semantic-interceptor/core";
 
 /** One folded group in a payload: an event type (and optional key) with a value per field. */
 export interface PayloadBatch {
@@ -25,17 +33,57 @@ export function encodeField(op: AnyOperator, value: unknown): Json {
   return value as Json;
 }
 
+/**
+ * Decode one field, strictly: payloads may come from untrusted clients. Built-in operators have
+ * their carrier checked (numbers for count/sum/min/max, canonical lists for setUnion, ...);
+ * operators with their own decoder validate in it. Throws TypeError on malformed input.
+ */
 export function decodeField(op: AnyOperator, json: Json): unknown {
   if (op.decode) return op.decode(json);
-  if (
-    json !== null &&
-    typeof json === "object" &&
-    !Array.isArray(json) &&
-    typeof getOwn(json, "$num") === "string"
-  ) {
-    return Number(getOwn(json, "$num"));
+  let v: unknown = json;
+  if (json !== null && typeof json === "object" && !Array.isArray(json) && Object.hasOwn(json, "$num")) {
+    const n = getOwn(json, "$num");
+    if (n !== "Infinity" && n !== "-Infinity") throw new TypeError(`${op.name}: bad $num`);
+    v = Number(n);
   }
-  return json;
+  const isNum = (x: unknown): x is number => typeof x === "number" && !Number.isNaN(x);
+  switch (op.name) {
+    case "count":
+      if (!isNum(v) || !Number.isInteger(v) || v < 0)
+        throw new TypeError("count: expected a non-negative integer");
+      return v;
+    case "sum":
+      if (!isNum(v) || !Number.isFinite(v)) throw new TypeError("sum: expected a finite number");
+      return v;
+    case "min":
+    case "max":
+      if (!isNum(v)) throw new TypeError(`${op.name}: expected a number`);
+      return v;
+    case "setUnion":
+      if (
+        !Array.isArray(v) ||
+        !v.every((x) => typeof x === "string" || (typeof x === "number" && Number.isFinite(x)))
+      ) {
+        throw new TypeError("setUnion: expected a list of strings and numbers");
+      }
+      return canonicalSet(v as SetItem[]);
+    case "listConcat":
+      if (!Array.isArray(v)) throw new TypeError("listConcat: expected a list");
+      return v;
+    case "last":
+    case "first":
+      if (!Array.isArray(v) || v.length > 1) throw new TypeError(`${op.name}: expected [] or [value]`);
+      return v;
+    default:
+      return v;
+  }
+}
+
+/** Why a batch was skipped by mergePayloads. */
+export interface InvalidBatch {
+  readonly payload: number;
+  readonly batch?: number;
+  readonly reason: string;
 }
 
 /** A decoded batch: carrier values, ready to merge or finalize. */
@@ -55,12 +103,60 @@ export const groupKey = (event: string, key?: string): string =>
  * Because every field operator is a lawful monoid, the order of payloads does not matter for
  * commutative operators, and splitting a stream across flushes never changes the result.
  */
-export function mergePayloads(rules: CompiledRules, payloads: readonly Payload[]): Map<string, Summary> {
+export function mergePayloads(
+  rules: CompiledRules,
+  payloads: readonly unknown[],
+  options: { onInvalid?: (info: InvalidBatch) => void } = {},
+): Map<string, Summary> {
   const out = new Map<string, Summary>();
-  for (const p of payloads) {
-    for (const b of p.batches) {
+  const invalid = (info: InvalidBatch): void => {
+    try {
+      options.onInvalid?.(info);
+    } catch {
+      // A throwing handler must not stop ingestion.
+    }
+  };
+  payloads.forEach((raw, pi) => {
+    const p = raw as Partial<Payload> | null;
+    if (p === null || typeof p !== "object" || p.v !== 1 || !Array.isArray(p.batches)) {
+      invalid({ payload: pi, reason: "not a version 1 payload" });
+      return;
+    }
+    p.batches.forEach((rawBatch, bi) => {
+      const b = rawBatch as Partial<PayloadBatch> | null;
+      if (
+        b === null ||
+        typeof b !== "object" ||
+        typeof b.event !== "string" ||
+        (b.key !== undefined && typeof b.key !== "string") ||
+        typeof b.n !== "number" ||
+        !Number.isInteger(b.n) ||
+        b.n < 0 ||
+        b.fields === null ||
+        typeof b.fields !== "object" ||
+        Array.isArray(b.fields)
+      ) {
+        invalid({ payload: pi, batch: bi, reason: "malformed batch" });
+        return;
+      }
       const rule = rules.telemetry.find((r) => r.rule.event === b.event);
-      if (!rule) continue;
+      if (!rule) return;
+      // Decode every field before merging anything, so a bad field cannot half-merge a batch.
+      const decoded: Array<[string, AnyOperator, unknown]> = [];
+      for (const [field, op] of rule.fields) {
+        const enc = getOwn(b.fields, field) as Json | undefined;
+        if (enc === undefined) continue;
+        try {
+          decoded.push([field, op, decodeField(op, enc)]);
+        } catch (err) {
+          invalid({
+            payload: pi,
+            batch: bi,
+            reason: `${field}: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          return;
+        }
+      }
       const id = groupKey(b.event, b.key);
       let s = out.get(id);
       if (!s) {
@@ -68,14 +164,11 @@ export function mergePayloads(rules: CompiledRules, payloads: readonly Payload[]
         out.set(id, s);
       }
       s.n += b.n;
-      for (const [field, op] of rule.fields) {
-        const enc = getOwn(b.fields, field) as Json | undefined;
-        if (enc === undefined) continue;
-        const v = decodeField(op, enc);
+      for (const [field, op, v] of decoded) {
         s.values.set(field, s.values.has(field) ? op.combine(s.values.get(field), v) : v);
       }
-    }
-  }
+    });
+  });
   return out;
 }
 

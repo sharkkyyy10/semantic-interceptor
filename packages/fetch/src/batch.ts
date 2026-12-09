@@ -1,5 +1,5 @@
 import type { CompiledBatch } from "@semantic-interceptor/core";
-import { abortReason, type Env } from "./dedupe.js";
+import { abortReason, type Env, safeCall } from "./dedupe.js";
 import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
 import { withParam } from "./split.js";
 
@@ -192,7 +192,7 @@ export class Batcher {
       const nullBody = NULL_BODY.has(res.status);
       for (const m of live)
         this.finish(m, tagResponse(new Response(nullBody ? null : body.slice(0), init), rec));
-      this.env.onProvenance?.(rec);
+      safeCall(this.env.onProvenance, rec);
       return;
     }
     let merged: unknown;
@@ -216,7 +216,7 @@ export class Batcher {
       parts.push({ url: m.url.href, ids: m.ids, part });
       this.finish(m, tagResponse(new Response(JSON.stringify(part), init), rec));
     }
-    this.env.onProvenance?.(rec);
-    this.observer?.({ rule: this.ruleName, members: parts, merged, sent: rec.sent.url });
+    safeCall(this.env.onProvenance, rec);
+    safeCall(this.observer, { rule: this.ruleName, members: parts, merged, sent: rec.sent.url });
   }
 }

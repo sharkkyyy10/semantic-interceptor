@@ -36,6 +36,8 @@ export interface BatcherOptions {
   readonly clearInterval?: (h: unknown) => void;
   /** Document to watch for `visibilitychange`/`pagehide`; default globalThis.document when present. */
   readonly document?: DocLike | null;
+  /** Called when the transport fails. Telemetry never throws into the code that calls track(). */
+  readonly onError?: (error: unknown, payload: Payload) => void;
 }
 
 export type FlushReason = "interval" | "size" | "hidden" | "manual";
@@ -60,6 +62,8 @@ export interface BatcherStats {
   flushes: number;
   bytes: number;
   byReason: Record<FlushReason, number>;
+  /** Payloads the transport failed to send (thrown or rejected). */
+  failed: number;
 }
 
 export interface TelemetryBatcher {
@@ -95,6 +99,7 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
     flushes: 0,
     bytes: 0,
     byReason: { interval: 0, size: 0, hidden: 0, manual: 0 },
+    failed: 0,
   };
 
   const drain = (f: FieldAcc): void => {
@@ -163,9 +168,21 @@ export function createBatcher(rules: RulesConfig | CompiledRules, options: Batch
     stats.flushes += 1;
     stats.byReason[reason] += 1;
     stats.bytes += new TextEncoder().encode(body).length;
-    const sent = options.transport.send(body);
-    if (sent && typeof (sent as Promise<void>).catch === "function")
-      (sent as Promise<void>).catch(() => undefined);
+    const fail = (error: unknown): void => {
+      stats.failed += 1;
+      try {
+        options.onError?.(error, payload);
+      } catch {
+        // An error handler that throws is ignored: telemetry must not break the app.
+      }
+    };
+    try {
+      const sent = options.transport.send(body);
+      if (sent && typeof (sent as Promise<void>).then === "function")
+        (sent as Promise<void>).then(undefined, fail);
+    } catch (error) {
+      fail(error);
+    }
     return payload;
   };
 

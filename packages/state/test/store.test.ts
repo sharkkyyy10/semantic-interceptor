@@ -185,3 +185,23 @@ describe("store regressions", () => {
     expect(folded.getState().x).toBe(1);
   });
 });
+
+describe("store hardening", () => {
+  it("notifies every subscriber even when one throws, then surfaces the error", () => {
+    const s = createStore(
+      { n: 0 },
+      { state: [{ path: "n", op: "sum" }] },
+      { mode: "ci", schedule: () => undefined },
+    );
+    const heard: string[] = [];
+    s.subscribe(() => heard.push("a"));
+    s.subscribe(() => {
+      throw new Error("bad subscriber");
+    });
+    s.subscribe(() => heard.push("c"));
+    s.update("n", 1);
+    expect(() => s.flush()).toThrow("bad subscriber");
+    expect(heard).toEqual(["a", "c"]);
+    expect(s.getState().n).toBe(1);
+  });
+});

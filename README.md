@@ -49,13 +49,17 @@ const store = createStore({ cursor: 0, selection: [], counter: 0 }, rules, { sch
 - **Laws.** `checkLaws` tests associativity, identity and the declared commutativity, idempotence and
   action laws. `compile()` runs a seeded 200-case check at startup in dev and CI, with no runtime
   dependencies. The test suite runs every law 1,000 times with fast-check.
-- **fetch.** Identical in-flight GETs (same URL, `vary` headers and request options) share one request,
+- **fetch.** Identical in-flight GETs (same URL, request options and, by default, every request header,
+  so different users' cookies or API keys never share a response) share one request,
   and each caller gets its own clone. List requests in a window merge their ids through a commutative,
   idempotent operator, and the JSON response is split back per caller in the caller's order. Aborting one
   caller never aborts the others. Non-idempotent methods are never merged unless a rule opts in with an
   idempotent operator.
 - **Telemetry.** Events fold per type into mergeable summaries and flush on an interval, on a size limit,
-  on `visibilitychange` and on `pagehide`, through `sendBeacon` or a keepalive fetch.
+  on `visibilitychange` and on `pagehide`, through `sendBeacon` or a keepalive fetch. A failing transport
+  is counted and reported, never thrown into the code that calls `track()`. On the server,
+  `mergePayloads` treats client payloads as untrusted: sketches and built-in carriers are validated, and a
+  malformed batch is skipped whole and reported through `onInvalid`.
 - **State.** Updates queue per path, fold through the path's operator and notify once per microtask or
   frame.
 - **Learned rules (`learn`).** `si learn` proposes dedupe, batch and fold rules from a HAR file. Shadow

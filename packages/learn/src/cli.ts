@@ -40,11 +40,37 @@ export async function main(argv: readonly string[], log: (s: string) => void = c
     log(USAGE);
     return 2;
   }
-  const exchanges = parseHar(JSON.parse(readFileSync(opts.har, "utf8")));
+  let exchanges: ReturnType<typeof parseHar>;
+  try {
+    exchanges = parseHar(JSON.parse(readFileSync(opts.har, "utf8")));
+  } catch (err) {
+    log(`cannot read HAR file ${opts.har}: ${err instanceof Error ? err.message : String(err)}`);
+    return 2;
+  }
   const candidates = proposeRules(exchanges);
   const required = Number(opts.required ?? 200);
+  if (!Number.isInteger(required) || required < 1 || required > 1_000_000) {
+    log(`--required must be a whole number from 1 to 1,000,000, got ${opts.required}`);
+    return 2;
+  }
+  if (opts.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) {
+    log(`--date must look like YYYY-MM-DD, got ${opts.date}`);
+    return 2;
+  }
   let requests = exchanges.filter((e) => e.method === "GET").map((e) => e.url);
   const base = opts["shadow-base"];
+  if (base !== undefined) {
+    let u: URL | undefined;
+    try {
+      u = new URL(base);
+    } catch {
+      u = undefined;
+    }
+    if (!u || (u.protocol !== "http:" && u.protocol !== "https:")) {
+      log(`--shadow-base must be an http(s) origin, got ${base}`);
+      return 2;
+    }
+  }
   if (base) requests = requests.map((u) => new URL(u.pathname + u.search, base));
   const f = base
     ? (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init)

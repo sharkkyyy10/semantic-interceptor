@@ -235,8 +235,18 @@ export const mean: Operator<MeanAcc, number> = {
   finalize: (v) => (v.count === 0 ? null : v.sum / v.count),
   encode: (v) => [v.sum, v.count],
   decode: (j) => {
-    const [s, c] = Array.isArray(j) ? j : [0, 0];
-    return { sum: Number(s), count: Number(c) };
+    if (!Array.isArray(j) || j.length !== 2) throw new TypeError("mean: expected [sum, count]");
+    const [s, c] = j;
+    if (
+      typeof s !== "number" ||
+      !Number.isFinite(s) ||
+      typeof c !== "number" ||
+      !Number.isInteger(c) ||
+      c < 0
+    ) {
+      throw new TypeError("mean: bad sum or count");
+    }
+    return { sum: s, count: c };
   },
 };
 

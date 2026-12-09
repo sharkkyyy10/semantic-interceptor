@@ -116,10 +116,17 @@ export function createStore<S>(
     if (Object.is(state, notified)) return;
     notified = state;
     stats.flushes += 1;
+    // Every subscriber hears about the flush even if one throws; the first error is rethrown after.
+    let failure: { error: unknown } | undefined;
     for (const l of [...listeners]) {
       stats.notifications += 1;
-      l();
+      try {
+        l();
+      } catch (error) {
+        failure ??= { error };
+      }
     }
+    if (failure) throw failure.error;
   };
 
   const update = (pathStr: string, input: unknown): void => {

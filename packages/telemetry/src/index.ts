@@ -13,6 +13,7 @@ export {
   decodeField,
   encodeField,
   finalizeSummary,
+  type InvalidBatch,
   mergePayloads,
   type Payload,
   type PayloadBatch,
