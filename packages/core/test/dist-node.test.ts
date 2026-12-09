@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const PACKAGES = ["core", "fetch", "telemetry", "state", "react", "learn"];
+const PACKAGES = ["core", "fetch", "telemetry", "state", "react", "learn", "devtools"];
 
 // Regression: tsc emitted extensionless relative imports, which Node's ESM loader cannot resolve,
 // so the built packages only worked inside bundlers. `tsc -b` runs before the tests in the gate.

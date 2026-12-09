@@ -20,7 +20,8 @@
     "@semantic-interceptor/fetch": "0.1.0",
     "@semantic-interceptor/state": "0.1.0",
     "@semantic-interceptor/telemetry": "0.1.0",
-    "@semantic-interceptor/learn": "0.1.0"
+    "@semantic-interceptor/learn": "0.1.0",
+    "@semantic-interceptor/devtools": "0.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

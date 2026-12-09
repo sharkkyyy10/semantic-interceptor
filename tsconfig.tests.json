@@ -28,6 +28,9 @@
     },
     {
       "path": "packages/learn"
+    },
+    {
+      "path": "packages/devtools"
     }
   ]
 }

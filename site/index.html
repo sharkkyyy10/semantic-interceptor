@@ -58,6 +58,11 @@
           </div>
           <p class="stats mono" id="net-stats" aria-live="polite">60 component mounts, 1–3 items each.</p>
           <p class="badge mono" id="net-badge" aria-live="polite"></p>
+          <div class="provenance" id="net-provenance" hidden>
+            <label><input type="checkbox" id="net-broken" /> break the split rule</label>
+            <button type="button" id="net-replay" disabled>Replay unmerged</button>
+            <p class="badge mono" id="net-replay-out" aria-live="polite"></p>
+          </div>
         </article>
 
         <article class="lane" id="lane-telemetry" aria-labelledby="tel-h">

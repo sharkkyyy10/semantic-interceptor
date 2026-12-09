@@ -406,3 +406,15 @@ th {
 .rules li[data-status="rejected"] .bar > span {
   background: var(--bad);
 }
+.provenance {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px dashed var(--grid);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  align-items: center;
+}
+.provenance .badge {
+  flex-basis: 100%;
+}

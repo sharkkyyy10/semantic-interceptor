@@ -10,6 +10,7 @@
     "packages/state",
     "packages/react",
     "packages/learn",
+    "packages/devtools",
     "site"
   ],
   "engines": {

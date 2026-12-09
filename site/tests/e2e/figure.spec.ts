@@ -64,6 +64,22 @@ test.describe("interactive figure", () => {
     );
   });
 
+  test("replay unmerged: empty diff for the lawful rule, differences for a broken one", async ({ page }) => {
+    await page.goto("/");
+    const out = page.locator("#net-replay-out");
+    await page.getByRole("button", { name: "Run storm" }).click();
+    await expect(page.locator("#net-badge")).toHaveAttribute("data-ok", "true", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Replay unmerged" }).click();
+    await expect(out).toHaveAttribute("data-ok", "true");
+    await expect(out).toContainText("empty diff ✓");
+    await page.getByLabel("break the split rule", { exact: true }).check();
+    await page.getByRole("button", { name: "Run storm" }).click();
+    await expect(page.locator("#net-badge")).toHaveAttribute("data-ok", "false", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Replay unmerged" }).click();
+    await expect(out).toHaveAttribute("data-ok", "false");
+    expect(Number(await out.getAttribute("data-differences"))).toBeGreaterThan(0);
+  });
+
   test("results chart and tables are drawn from the committed result files", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#chart-pareto svg.chart")).toBeVisible();

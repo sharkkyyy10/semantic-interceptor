@@ -20,6 +20,9 @@
       "path": "packages/learn"
     },
     {
+      "path": "packages/devtools"
+    },
+    {
       "path": "tsconfig.tests.json"
     }
   ]
