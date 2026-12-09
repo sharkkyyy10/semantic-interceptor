@@ -37,5 +37,10 @@
     "formatter": {
       "quoteStyle": "double"
     }
+  },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
   }
 }
