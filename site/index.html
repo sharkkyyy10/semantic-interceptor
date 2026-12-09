@@ -26,7 +26,275 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <main id="main"></main>
+    <main id="main">
+      <header class="hero">
+        <p class="kicker mono">Meaning Budget Lab</p>
+        <h1>Semantic Interceptor</h1>
+        <p class="claim">
+          One merge algebra for API proxies, telemetry and UI state, with coalescing proven not to change results.
+        </p>
+      </header>
+
+      <section class="lab" aria-labelledby="fig-h">
+        <h2 id="fig-h">Turn the rules on and watch the traffic fold</h2>
+        <p class="lede">
+          Each lane runs the real packages in this page against an in-page mock. Left: what the app asked for.
+          Right: what was actually sent or rendered. The badge compares every merged result with the unmerged one.
+        </p>
+
+        <article class="lane" id="lane-network" aria-labelledby="net-h">
+          <div class="lane-head">
+            <h3 id="net-h">Network</h3>
+            <div class="controls">
+              <label><input type="checkbox" id="net-dedupe" checked /> dedupe</label>
+              <label><input type="checkbox" id="net-batch" checked /> batch (8 ms)</label>
+              <button type="button" id="net-run">Run storm</button>
+            </div>
+          </div>
+          <div class="flow">
+            <div class="side"><span class="caption">component calls</span><div class="dots" id="net-in"></div></div>
+            <div class="arrow" aria-hidden="true">→</div>
+            <div class="side"><span class="caption">network requests</span><div class="dots" id="net-out"></div></div>
+          </div>
+          <p class="stats mono" id="net-stats" aria-live="polite">60 component mounts, 1–3 items each.</p>
+          <p class="badge mono" id="net-badge" aria-live="polite"></p>
+        </article>
+
+        <article class="lane" id="lane-telemetry" aria-labelledby="tel-h">
+          <div class="lane-head">
+            <h3 id="tel-h">Telemetry</h3>
+            <div class="controls">
+              <label><input type="checkbox" id="tel-fold" checked /> fold into sketches</label>
+              <button type="button" id="tel-run">Fire 5,000 events</button>
+            </div>
+          </div>
+          <div class="flow">
+            <div class="side"><span class="caption">events (one dot = 100)</span><div class="dots" id="tel-in"></div></div>
+            <div class="arrow" aria-hidden="true">→</div>
+            <div class="side"><span class="caption">beacons sent</span><div class="dots" id="tel-out"></div></div>
+          </div>
+          <p class="stats mono" id="tel-stats" aria-live="polite">Scroll events with depth, dwell time and user id.</p>
+          <p class="badge mono" id="tel-badge" aria-live="polite"></p>
+        </article>
+
+        <article class="lane" id="lane-ui" aria-labelledby="ui-h">
+          <div class="lane-head">
+            <h3 id="ui-h">UI state</h3>
+            <div class="controls">
+              <label><input type="checkbox" id="ui-fold" checked /> fold per frame</label>
+              <button type="button" id="ui-run">Push 1,000 updates</button>
+            </div>
+          </div>
+          <div class="flow">
+            <div class="side"><span class="caption">updates (one dot = 20)</span><div class="dots" id="ui-in"></div></div>
+            <div class="arrow" aria-hidden="true">→</div>
+            <div class="side"><span class="caption">renders</span><div class="dots" id="ui-out"></div></div>
+          </div>
+          <p class="mono view" id="ui-view">counter 0 · cursor 0 · selection []</p>
+          <p class="stats mono" id="ui-stats" aria-live="polite">Counter (sum), cursor (last) and selection (set union).</p>
+          <p class="badge mono" id="ui-badge" aria-live="polite"></p>
+        </article>
+      </section>
+
+      <section aria-labelledby="abs-h">
+        <h2 id="abs-h">Abstract</h2>
+        <p>
+          Request coalescing, telemetry batching and UI-update batching are usually three separate hacks, each with
+          its own idea of when merging is safe. Semantic Interceptor replaces them with one declarative merge algebra:
+          every rule names an operator that must be associative, and commutative or idempotent where it says so. The
+          same rules file compiles to a fetch middleware, a telemetry batcher and a frame-folded store. Correctness is
+          a test, not a claim: property tests check, for every operator, that applying a merged update equals
+          applying the updates one by one, and the compiler refuses operators whose declared laws fail.
+        </p>
+      </section>
+
+      <section aria-labelledby="method-h">
+        <h2 id="method-h">Method</h2>
+        <figure class="diagram">
+          <svg viewBox="0 0 640 220" role="img" aria-labelledby="diag-t">
+            <title id="diag-t">A rules file is compiled, its operators are law-checked, and it drives three adapters.</title>
+            <rect x="8" y="80" width="140" height="60" rx="6" class="box" />
+            <text x="78" y="106" text-anchor="middle" class="dtext">interceptor.rules.ts</text>
+            <text x="78" y="126" text-anchor="middle" class="dsub">operators per rule</text>
+            <rect x="200" y="80" width="150" height="60" rx="6" class="box accent" />
+            <text x="275" y="106" text-anchor="middle" class="dtext">compile()</text>
+            <text x="275" y="126" text-anchor="middle" class="dsub">law check: assoc · id · comm · idem</text>
+            <path d="M148 110 H196" class="edge" />
+            <rect x="420" y="12" width="210" height="52" rx="6" class="box" />
+            <text x="525" y="36" text-anchor="middle" class="dtext">fetch: dedupe + batch</text>
+            <text x="525" y="54" text-anchor="middle" class="dsub">merge ids, split response</text>
+            <rect x="420" y="84" width="210" height="52" rx="6" class="box" />
+            <text x="525" y="108" text-anchor="middle" class="dtext">telemetry: fold + flush</text>
+            <text x="525" y="126" text-anchor="middle" class="dsub">count · max · HLL · t-digest</text>
+            <rect x="420" y="156" width="210" height="52" rx="6" class="box" />
+            <text x="525" y="180" text-anchor="middle" class="dtext">state: fold per frame</text>
+            <text x="525" y="198" text-anchor="middle" class="dsub">one notification per frame</text>
+            <path d="M350 104 C385 104 385 38 416 38" class="edge" />
+            <path d="M350 110 H416" class="edge" />
+            <path d="M350 116 C385 116 385 182 416 182" class="edge" />
+          </svg>
+          <figcaption>
+            Every operator is a monoid with an action on state. The library relies on one property:
+            <code>act(act(s, a), b) = act(s, combine(a, b))</code>, so a merged update is indistinguishable from the
+            updates applied in turn.
+          </figcaption>
+        </figure>
+        <ul class="tight">
+          <li>
+            <strong>fetch</strong>: identical in-flight GETs share one request and every caller gets its own clone;
+            list requests within a window merge their ids through a commutative, idempotent operator and the JSON
+            response is split back per caller. Aborting one caller never aborts the others.
+          </li>
+          <li>
+            <strong>telemetry</strong>: events fold per type into mergeable summaries; sketches (HyperLogLog,
+            t-digest) serialise to compact JSON, and payloads from any number of flushes merge into the same summary.
+          </li>
+          <li>
+            <strong>state</strong>: updates queue per path and fold through the path's operator; subscribers hear
+            once per frame. A React hook is built on <code>useSyncExternalStore</code>.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="res-h">
+        <h2 id="res-h">Results</h2>
+        <p>
+          Benchmark: 1,000 component mounts in ten route transitions, items drawn with Zipf popularity, replayed on a
+          deterministic clock against a simulated API. Quality is the share of mounts whose parsed response equals
+          the direct, unmerged answer; budget is bytes on the wire.
+        </p>
+        <div id="chart-pareto" class="chart-host"><p class="mono">Loading results…</p></div>
+        <div id="chart-latency" class="chart-host"></div>
+        <div class="table-wrap">
+          <table id="mbb-table">
+            <caption>Fetch benchmark, HTTP/1.1 model (from <code>results/mbb.json</code>)</caption>
+            <thead>
+              <tr><th scope="col">Method</th><th scope="col">Bytes / 1,000 mounts</th><th scope="col">Requests / 1,000</th><th scope="col">p95 (ms)</th><th scope="col">Identical</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table id="h2-table">
+            <caption>Same workload, HTTP/2 model (from <code>results/bench.json</code>)</caption>
+            <thead>
+              <tr><th scope="col">Method</th><th scope="col">Bytes / 1,000 mounts</th><th scope="col">Requests / 1,000</th><th scope="col">p95 (ms)</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table id="tel-table">
+            <caption>Telemetry: 100k events, flushed every 5,000 (from <code>results/bench.json</code>)</caption>
+            <thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table id="state-table">
+            <caption>State: 10k updates per second for 3 s on a 200-row list, headless Chromium (from <code>results/bench.json</code>)</caption>
+            <thead>
+              <tr><th scope="col">Scheduler</th><th scope="col">Updates / s achieved</th><th scope="col">Renders</th><th scope="col">Dropped frames</th><th scope="col">Longest frame (ms)</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="prior-h">
+        <h2 id="prior-h">Prior art and what is different</h2>
+        <p>
+          <strong>Novelty status:</strong> close prior art exists; this project builds on it, and what is new is the
+          combination: one law-checked algebra for all three layers, and rules learned from traffic and verified in
+          shadow mode before anyone trusts them.
+        </p>
+        <ul class="tight">
+          <li>
+            Request coalescing in CDNs and proxies: <a href="https://docs.bunny.net/cdn/request-coalescing">bunny.net
+            request coalescing</a>, and the coalescing middleware of the
+            <a href="https://docs.rs/crate/mcp-proxy/0.4.1">mcp-proxy</a> gateway.
+          </li>
+          <li>
+            Engine-level transparent batching:
+            <a href="https://devforum.roblox.com/t/what-is-batching-and-how-it-can-be-useful/2028786">Roblox's
+            networking batches remote events</a>.
+          </li>
+          <li>
+            Monoid aggregation libraries: <a href="https://twitter.github.io/algebird">Algebird</a> and
+            <a href="https://github.com/twitter/summingbird">Summingbird</a>.
+          </li>
+          <li>
+            Traffic-based API discovery: Cloudflare API Shield's
+            <a href="https://developers.cloudflare.com/api-shield/security/api-discovery/">API discovery</a> and
+            <a href="https://developers.cloudflare.com/api-shield/management-and-monitoring/endpoint-management/schema-learning/">schema learning</a>.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="limits-h">
+        <h2 id="limits-h">Honest limits</h2>
+        <ul class="tight">
+          <li>
+            The fetch numbers come from a simulated API (a connection pool, 30 ms round trips, fixed header sizes),
+            not production traffic. On the HTTP/2 model batching <em>raises</em> p95 latency, because the window adds
+            delay and there is no connection queue to save; it still cuts bytes and requests.
+          </li>
+          <li>
+            Batching is only correct when the API's list endpoint is: one item per id, independent of which other ids
+            are in the request. Endpoints whose answers depend on the batch (ranks, pagination, totals) must not get a
+            batch rule; shadow verification exists to catch them.
+          </li>
+          <li>
+            Sketches are approximations. HyperLogLog at p = 12 has a 1.6% standard error, so a single estimate can be
+            several percent off. The t-digest bounds rank error; its value error grows in heavy tails (see the table).
+            Its merge is associative only up to that rank tolerance, and the law tests check it that way.
+          </li>
+          <li>
+            Integer sums are exact; floating-point sums are only approximately associative.
+          </li>
+          <li>Dropped-frame and update-rate numbers depend on the machine that ran the benchmark.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="privacy-h">
+        <h2 id="privacy-h">Privacy</h2>
+        <p>
+          This page sends nothing anywhere: the lanes run against in-page mocks and the result files are served from
+          this site. The library itself never sends data except through the fetch and transport you give it.
+        </p>
+      </section>
+
+      <section aria-labelledby="repro-h">
+        <h2 id="repro-h">Reproduce</h2>
+        <pre class="code"><code>git clone https://github.com/sharkkyyy10/semantic-interceptor
+cd semantic-interceptor
+bash scripts/setup.sh                              # Node 22+, installs Chromium for Playwright
+npm run bench -- --full --out results/mbb.json     # about 30 s; also writes results/bench.json
+bash scripts/check.sh                              # the quality gate</code></pre>
+      </section>
+
+      <section aria-labelledby="cite-h">
+        <h2 id="cite-h">Cite</h2>
+        <pre class="code"><code>sharkkyyy10 (2026). Semantic Interceptor: one merge algebra for request coalescing,
+telemetry batching and UI-state batching (v0.1.0). https://github.com/sharkkyyy10/semantic-interceptor</code></pre>
+        <p>Machine-readable metadata is in <code>CITATION.cff</code>.</p>
+      </section>
+    </main>
+    <footer>
+      <p>
+        Part of the Meaning Budget programme. Siblings:
+        <a href="https://github.com/sharkkyyy10/graphdiet">GraphDiet</a> ·
+        <a href="https://github.com/sharkkyyy10/cosmos">Cosmos</a> ·
+        <a href="https://github.com/sharkkyyy10/chronos-reverse">ChronosReverse</a> ·
+        <a href="https://github.com/sharkkyyy10/holographic-eigen-lattice">Holographic Eigen-Lattice</a> ·
+        <a href="https://github.com/sharkkyyy10/neuro-symbolic-origami">Neuro-Symbolic Origami</a> ·
+        <a href="https://github.com/sharkkyyy10/laplace-daemon">Laplace Daemon</a>.
+      </p>
+      <p>
+        Every number on this page is read from a committed result file. Source:
+        <a href="https://github.com/sharkkyyy10/semantic-interceptor">github.com/sharkkyyy10/semantic-interceptor</a>.
+      </p>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
