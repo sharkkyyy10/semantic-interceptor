@@ -1,6 +1,6 @@
 import type { CompiledBatch } from "@semantic-interceptor/core";
 import type { WindowController } from "./adaptive.js";
-import { abortReason, attempt, type Env, safeCall } from "./dedupe.js";
+import { abortReason, attempt, type Env, safeCall, timeoutError } from "./dedupe.js";
 import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
 import { withParam } from "./split.js";
 
@@ -47,9 +47,28 @@ export type BatchObserver = (info: {
 }) => void;
 
 /** The body as bytes, or undefined once it exceeds `cap` (the rest is not read). */
-async function readCapped(res: Response, cap: number): Promise<ArrayBuffer | undefined> {
+async function readCapped(
+  res: Response,
+  cap: number,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer | undefined> {
   const reader = res.body?.getReader();
   if (!reader) return new ArrayBuffer(0);
+  // An abort (the rule's timeout) cancels the read, which ends the loop below.
+  const onAbort = (): void => void reader.cancel().catch(() => undefined);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await readAll(reader, cap);
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function readAll(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  cap: number,
+): Promise<ArrayBuffer | undefined> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
@@ -195,15 +214,31 @@ export class Batcher {
     };
     this.env.stats.batched += live.length;
     const controller = win.controller;
-    attempt(() => this.sendOne(url, (live[0] as Member).init, win.method, controller.signal)).then(
-      (res) =>
-        this.distribute(live, res, rec).catch((err: unknown) => {
+    // The rule's timeout covers the whole merged request, reading the body included: a server that
+    // sends headers and then stalls must not keep the callers waiting.
+    const ms = this.spec.timeoutMs;
+    const timer =
+      ms === undefined
+        ? undefined
+        : this.env.setTimeout(() => {
+            const err = timeoutError(ms);
+            controller.abort(err);
+            for (const m of live) this.finish(m, undefined, err);
+          }, ms);
+    const stop = (): void => {
+      if (timer !== undefined) this.env.clearTimeout(timer);
+    };
+    attempt(() => this.sendOne(url, (live[0] as Member).init, win.method, controller.signal))
+      .then(
+        (res) => this.distribute(live, res, rec, controller.signal),
+        (err) => {
           for (const m of live) this.finish(m, undefined, err);
-        }),
-      (err) => {
+        },
+      )
+      .catch((err: unknown) => {
         for (const m of live) this.finish(m, undefined, err);
-      },
-    );
+      })
+      .finally(stop);
   }
 
   private finish(m: Member, res?: Response, err?: unknown): void {
@@ -214,8 +249,14 @@ export class Batcher {
     else m.reject(err);
   }
 
-  private async distribute(live: Member[], res: Response, rec: ProvenanceRecord): Promise<void> {
-    const body = await readCapped(res, this.spec.maxResponseBytes);
+  private async distribute(
+    live: Member[],
+    res: Response,
+    rec: ProvenanceRecord,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const body = await readCapped(res, this.spec.maxResponseBytes, signal);
+    if (signal?.aborted) return;
     if (body === undefined) {
       const err = new BatchSplitError(
         `${this.ruleName}: merged response exceeds ${this.spec.maxResponseBytes} bytes`,

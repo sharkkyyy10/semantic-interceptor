@@ -245,3 +245,42 @@ describe("real BroadcastChannel transport", () => {
     tb.close();
   });
 });
+
+describe("malformed patch trees from a peer", () => {
+  it("are refused, and the path keeps working", () => {
+    const store = createStore<Record<string, unknown>>({ doc: {} }, rules, {
+      mode: "ci",
+      schedule: () => undefined,
+    });
+    let deliver: (m: unknown) => void = () => undefined;
+    const reasons: string[] = [];
+    createReplica(store, {
+      id: "me",
+      now: () => 1_000_000,
+      paths: ["doc"],
+      transport: {
+        post: () => undefined,
+        subscribe: (fn) => {
+          deliver = fn;
+          return () => undefined;
+        },
+      },
+      onInvalid: (r) => reasons.push(r),
+    });
+    const entry = (node: unknown, c: number) => ({
+      v: 1,
+      from: "x",
+      paths: { doc: { k: "G", e: [[999_000, c, "x", node]] } },
+    });
+    deliver(entry({ $m: null }, 0));
+    deliver(entry({ $m: { a: { $d: 2 } } }, 1));
+    deliver(entry({ $r: 1, $d: 1 }, 2));
+    let deep: unknown = { $r: 1 };
+    for (let i = 0; i < 100; i++) deep = { $m: { a: deep } };
+    deliver(entry(deep, 3));
+    deliver(entry({ $m: { title: { $r: "ok" } } }, 4));
+    store.flush();
+    expect(reasons).toHaveLength(4);
+    expect(store.getState().doc).toEqual({ title: "ok" });
+  });
+});

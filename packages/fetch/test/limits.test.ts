@@ -139,3 +139,91 @@ describe("per-rule limits", () => {
     ).toThrow(/maxResponseBytes/);
   });
 });
+
+describe("timeouts, second review", () => {
+  it("covers the merged batch body: a server that sends headers then stalls cannot hang callers", async () => {
+    const clock = manualTimers();
+    const stall = () => Promise.resolve(new Response(new ReadableStream({ start() {} })));
+    const f = createInterceptor(
+      {
+        fetch: [
+          {
+            match: "GET /i",
+            timeoutMs: 50,
+            batch: { param: "ids", op: "setUnion", windowMs: 5, split: splitById() },
+          },
+        ],
+      },
+      { fetch: stall, baseUrl: "https://a.test/", mode: "ci", ...clock },
+    );
+    const ps = [f("/i?ids=1"), f("/i?ids=2")].map((p) =>
+      p.then(
+        () => "ok",
+        (e: DOMException) => e.name,
+      ),
+    );
+    await clock.advance(5);
+    await clock.advance(60);
+    expect(await Promise.all(ps)).toEqual(["TimeoutError", "TimeoutError"]);
+  });
+
+  it("settles callers on timeout even when the wrapped fetch ignores its AbortSignal", async () => {
+    const clock = manualTimers();
+    const deaf = () => new Promise<Response>(() => undefined);
+    const f = createInterceptor(
+      {
+        fetch: [
+          { match: "GET /shared", timeoutMs: 30 },
+          { match: "GET /plain", dedupe: false, timeoutMs: 30 },
+        ],
+      },
+      { fetch: deaf, baseUrl: "https://a.test/", mode: "ci", ...clock },
+    );
+    const ps = [f("/shared"), f("/shared"), f("/plain")].map((p) =>
+      p.then(
+        () => "ok",
+        (e: DOMException) => e.name,
+      ),
+    );
+    await clock.advance(31);
+    expect(await Promise.all(ps)).toEqual(["TimeoutError", "TimeoutError", "TimeoutError"]);
+    // A later identical call starts fresh instead of joining the timed-out group.
+    const later = f("/shared").then(
+      () => "ok",
+      (e: DOMException) => e.name,
+    );
+    await clock.advance(31);
+    expect(await later).toBe("TimeoutError");
+  });
+
+  it("leaves no timer running once every caller has aborted", async () => {
+    const pending = new Set<unknown>();
+    const base = manualTimers();
+    const clock = {
+      ...base,
+      setTimeout: (fn: () => void, ms: number) => {
+        const h = base.setTimeout(() => {
+          pending.delete(h);
+          fn();
+        }, ms);
+        pending.add(h);
+        return h;
+      },
+      clearTimeout: (h: unknown) => {
+        pending.delete(h);
+        base.clearTimeout(h);
+      },
+    };
+    const api = mockApi();
+    api.hold();
+    const f = createInterceptor(
+      { fetch: [{ match: "GET /api/users/:id", timeoutMs: 10_000 }] },
+      { fetch: api.fetch, baseUrl: "https://a.test/", mode: "ci", ...clock },
+    );
+    const ac = new AbortController();
+    const p = f("/api/users/1", { signal: ac.signal }).catch(() => "aborted");
+    ac.abort();
+    expect(await p).toBe("aborted");
+    expect(pending.size).toBe(0);
+  });
+});

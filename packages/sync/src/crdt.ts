@@ -38,7 +38,13 @@ export type PathState =
   | { kind: "last" | "first"; entry: Entry | undefined };
 
 /** Limits that bound the work a peer's message can cause. */
-export const LIMITS = { maxReplicas: 1024, maxLogEntries: 100_000, maxIdLength: 128 };
+export const LIMITS = {
+  maxReplicas: 1024,
+  maxLogEntries: 100_000,
+  maxIdLength: 128,
+  /** Versions and clock counters stay far below MAX_SAFE_INTEGER, so +1 is always exact. */
+  maxCounter: 2 ** 31,
+};
 
 const stampKey = (s: Stamp): string => `${s[0]}:${s[1]}:${s[2]}`;
 
@@ -71,11 +77,14 @@ export function localUpdate(
       return { k: "L", v: encodeCarrier(op, lifted) };
     case "contributions": {
       const cur = st.parts.get(replica) ?? { ver: 0, value: op.identity };
+      if (cur.ver >= LIMITS.maxCounter) throw new RangeError("contribution version limit reached");
       const next = { ver: cur.ver + 1, value: op.combine(cur.value, lifted) };
       st.parts.set(replica, next);
       return { k: "C", p: [[replica, next.ver, encodeCarrier(op, next.value)]] };
     }
     case "log": {
+      if (st.entries.size >= LIMITS.maxLogEntries)
+        throw new RangeError("log is full: no more updates on this path");
       st.entries.set(stampKey(stamp), { stamp, value: lifted });
       return { k: "G", e: [[...stamp, encodeCarrier(op, lifted)]] };
     }
@@ -115,10 +124,11 @@ export type Delta =
 const isId = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= LIMITS.maxIdLength;
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const isSmall = (v: unknown): v is number => isCount(v) && v <= LIMITS.maxCounter;
 
 function decodeStamp(a: unknown[], at: number): Stamp {
   const [l, c, id] = [a[at], a[at + 1], a[at + 2]];
-  if (!isCount(l) || !isCount(c) || !isId(id)) throw new TypeError("bad stamp");
+  if (!isCount(l) || !isSmall(c) || !isId(id)) throw new TypeError("bad stamp");
   return [l, c, id];
 }
 
@@ -139,8 +149,9 @@ export function decodeDelta(strategy: Strategy, op: AnyOperator, json: unknown):
       if (!Array.isArray(d.p) || d.p.length > LIMITS.maxReplicas) throw new TypeError("bad contributions");
       return {
         k: "C",
-        p: d.p.map((x) => {
-          if (!Array.isArray(x) || x.length !== 3 || !isId(x[0]) || !isCount(x[1]))
+        // Array.from visits holes as undefined, so a sparse array fails validation instead of skipping it.
+        p: Array.from(d.p as unknown[], (x) => {
+          if (!Array.isArray(x) || x.length !== 3 || !isId(x[0]) || !isSmall(x[1]))
             throw new TypeError("bad contribution");
           return [x[0], x[1], decodeCarrier(op, x[2] as Json)];
         }),
@@ -150,7 +161,7 @@ export function decodeDelta(strategy: Strategy, op: AnyOperator, json: unknown):
       if (!Array.isArray(d.e) || d.e.length > LIMITS.maxLogEntries) throw new TypeError("bad log");
       return {
         k: "G",
-        e: d.e.map((x) => {
+        e: Array.from(d.e as unknown[], (x) => {
           if (!Array.isArray(x) || x.length !== 4) throw new TypeError("bad log entry");
           return { stamp: decodeStamp(x, 0), value: decodeCarrier(op, x[3] as Json) };
         }),
@@ -171,29 +182,68 @@ export function stampsOf(d: Delta): Stamp[] {
   return [];
 }
 
-/** Merge a validated delta. Throws TypeError if it would exceed the limits. */
-export function mergeDelta(st: PathState, op: AnyOperator, d: Delta): void {
+/** The carrier values a delta carries. */
+export function carriersOf(d: Delta): unknown[] {
+  if (d.k === "L") return [d.v];
+  if (d.k === "C") return d.p.map((x) => x[2]);
+  if (d.k === "G") return d.e.map((e) => e.value);
+  return d.e ? [d.e.value] : [];
+}
+
+/** What a merge changed: whether the state moved, and the stamps newly merged (for the clock). */
+export interface MergeResult {
+  readonly changed: boolean;
+  readonly stamps: Stamp[];
+}
+
+const sameCarrier = (op: AnyOperator, a: unknown, b: unknown): boolean =>
+  op.eq ? op.eq(a, b) : JSON.stringify(encodeCarrier(op, a)) === JSON.stringify(encodeCarrier(op, b));
+
+/**
+ * Merge a validated delta, all or nothing: limits are checked before anything changes. `self` is
+ * this replica's id: entries about it are skipped. They are echoes of what it already has, or
+ * forgeries; it is the only authority on its own entries, so a forged one can never displace them.
+ */
+export function mergeDelta(st: PathState, op: AnyOperator, d: Delta, self: string): MergeResult {
   if (st.kind === "lattice" && d.k === "L") {
-    st.value = op.combine(st.value, d.v);
-  } else if (st.kind === "contributions" && d.k === "C") {
-    for (const [id, ver, value] of d.p) {
-      const cur = st.parts.get(id);
-      if (cur && cur.ver >= ver) continue;
-      if (!cur && st.parts.size >= LIMITS.maxReplicas) throw new TypeError("too many replicas");
-      st.parts.set(id, { ver, value });
-    }
-  } else if (st.kind === "log" && d.k === "G") {
-    for (const e of d.e) {
-      const key = stampKey(e.stamp);
-      if (st.entries.has(key)) continue;
-      if (st.entries.size >= LIMITS.maxLogEntries) throw new TypeError("log is full");
-      st.entries.set(key, e);
-    }
-  } else if ((st.kind === "last" || st.kind === "first") && d.k === "R") {
-    if (d.e && wins(st.kind, d.e, st.entry)) st.entry = d.e;
-  } else {
-    throw new TypeError("delta does not match the path's strategy");
+    const next = op.combine(st.value, d.v);
+    const changed = !sameCarrier(op, next, st.value);
+    if (changed) st.value = next;
+    return { changed, stamps: [] };
   }
+  if (st.kind === "contributions" && d.k === "C") {
+    const best = new Map<string, [number, unknown]>();
+    for (const [id, ver, value] of d.p) {
+      // Entries about this replica are echoes (or forgeries): it is the authority on its own, so skip them.
+      if (id === self) continue;
+      if ((st.parts.get(id)?.ver ?? -1) < ver && (best.get(id)?.[0] ?? -1) < ver) best.set(id, [ver, value]);
+    }
+    const added = [...best.keys()].filter((id) => !st.parts.has(id)).length;
+    // One slot stays reserved for this replica's own contribution.
+    const reserved = st.parts.has(self) ? 0 : 1;
+    if (st.parts.size + added > LIMITS.maxReplicas - reserved) throw new TypeError("too many replicas");
+    for (const [id, [ver, value]] of best) st.parts.set(id, { ver, value });
+    return { changed: best.size > 0, stamps: [] };
+  }
+  if (st.kind === "log" && d.k === "G") {
+    const fresh = new Map<string, Entry>();
+    for (const e of d.e) {
+      if (e.stamp[2] === self) continue;
+      const key = stampKey(e.stamp);
+      if (!st.entries.has(key)) fresh.set(key, e);
+    }
+    if (st.entries.size + fresh.size > LIMITS.maxLogEntries) throw new TypeError("log is full");
+    for (const [key, e] of fresh) st.entries.set(key, e);
+    return { changed: fresh.size > 0, stamps: [...fresh.values()].map((e) => e.stamp) };
+  }
+  if ((st.kind === "last" || st.kind === "first") && d.k === "R") {
+    if (d.e && d.e.stamp[2] !== self && wins(st.kind, d.e, st.entry)) {
+      st.entry = d.e;
+      return { changed: true, stamps: [d.e.stamp] };
+    }
+    return { changed: false, stamps: [] };
+  }
+  throw new TypeError("delta does not match the path's strategy");
 }
 
 /** The folded carrier of a path: what to act on the initial value with. */

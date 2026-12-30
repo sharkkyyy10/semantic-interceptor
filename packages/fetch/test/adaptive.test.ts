@@ -107,3 +107,24 @@ describe('windowMs: "auto" in the interceptor', () => {
     for (const r of [flat, pool]) expect(r.bodies.every((b) => b.length === 1)).toBe(true);
   });
 });
+
+describe("controller edge cases (second review)", () => {
+  it("waits as long as allowed when every window predicts an unstable queue", () => {
+    const c = new WindowController({ maxMs: 32 });
+    for (let i = 0; i < 200; i++) c.observeArrival(i / 2);
+    for (let k = 0; k < 40; k++) c.observeResponse(k, 50 + 35 * k);
+    expect(c.choose()).toBe(32);
+  });
+
+  it("estimates the rate continuously around short spans", () => {
+    const a = new WindowController({ maxMs: 32 });
+    a.observeArrival(100);
+    a.observeArrival(101.9);
+    const b = new WindowController({ maxMs: 32 });
+    b.observeArrival(100);
+    b.observeArrival(102);
+    const ra = a.model().lambda;
+    const rb = b.model().lambda;
+    expect(Math.abs(ra - rb) / rb).toBeLessThan(0.1);
+  });
+});

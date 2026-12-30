@@ -1,6 +1,7 @@
 import { type AnyOperator, actOn, getOwn, isPlainObject, type Json } from "@semantic-interceptor/core";
 import type { Store } from "@semantic-interceptor/state";
 import {
+  carriersOf,
   type Delta,
   decodeDelta,
   deriveStrategy,
@@ -13,7 +14,7 @@ import {
   type Strategy,
   stampsOf,
 } from "./crdt.js";
-import { Hlc } from "./hlc.js";
+import { Hlc, type Stamp } from "./hlc.js";
 import type { Transport } from "./transport.js";
 
 export interface ReplicaOptions {
@@ -125,18 +126,31 @@ export function createReplica<S>(store: Store<S>, options: ReplicaOptions): Repl
         invalid(`${path}: ${err instanceof Error ? err.message : String(err)}`);
         continue;
       }
+      // Second line of defence for custom operators: a carrier the operator cannot combine is refused
+      // before it is merged, so it can never poison the path's state.
+      try {
+        for (const v of carriersOf(delta)) rt.op.combine(rt.op.identity, v);
+      } catch (err) {
+        invalid(
+          `${path}: carrier rejected by its operator: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        continue;
+      }
       const stamps = stampsOf(delta);
       if (!stamps.every((s) => clock.acceptable(s))) {
         invalid(`${path}: stamp too far in the future`);
         continue;
       }
+      let result: { changed: boolean; stamps: readonly Stamp[] };
       try {
-        mergeDelta(rt.state, rt.op, delta);
+        result = mergeDelta(rt.state, rt.op, delta, options.id);
       } catch (err) {
         invalid(`${path}: ${err instanceof Error ? err.message : String(err)}`);
         continue;
       }
-      for (const s of stamps) clock.observe(s);
+      // Duplicates and stale deltas change nothing: no clock movement, no re-fold, no notification.
+      if (!result.changed) continue;
+      for (const s of result.stamps) clock.observe(s);
       show(rt);
     }
   };

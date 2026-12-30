@@ -98,7 +98,8 @@ export class WindowController {
     while (i > 0 && t - (xs[i - 1] as number) <= this.horizon) i--;
     const count = xs.length - i;
     const span = t - (xs[i] as number);
-    return span >= 2 ? (count - 1) / span : count / this.horizon;
+    // Continuous in the span (no jump at a threshold); a single call gives one per horizon.
+    return count >= 2 ? (count - 1) / Math.max(span, 1) : 1 / this.horizon;
   }
 
   /** Predicted latency per caller for window w under a model; Infinity when the queue is unstable. */
@@ -128,6 +129,8 @@ export class WindowController {
         bestCost = c;
       }
     }
+    // Every window predicts an unstable queue: wait as long as allowed, which cuts the request rate most.
+    if (!Number.isFinite(bestCost)) best = this.grid[this.grid.length - 1] ?? 0;
     this.last = best;
     return best;
   }

@@ -56,15 +56,49 @@ export function attempt<T>(fn: () => Promise<T>): Promise<T> {
  */
 export function withTimeout(env: Env, ms: number | undefined, parent?: AbortSignal | null) {
   const controller = new AbortController();
-  const onParent = (): void => controller.abort(parent?.reason);
+  let timer: unknown;
+  const clear = (): void => {
+    if (timer !== undefined) env.clearTimeout(timer);
+    timer = undefined;
+  };
+  const onParent = (): void => {
+    clear();
+    controller.abort(parent?.reason);
+  };
   if (parent?.aborted) onParent();
-  else parent?.addEventListener("abort", onParent, { once: true });
-  const timer = ms === undefined ? undefined : env.setTimeout(() => controller.abort(timeoutError(ms)), ms);
+  else {
+    parent?.addEventListener("abort", onParent, { once: true });
+    if (ms !== undefined) timer = env.setTimeout(() => controller.abort(timeoutError(ms)), ms);
+  }
+  const done = (): void => {
+    clear();
+    parent?.removeEventListener("abort", onParent);
+  };
   return {
     signal: controller.signal,
-    done(): void {
-      if (timer !== undefined) env.clearTimeout(timer);
-      parent?.removeEventListener("abort", onParent);
+    done,
+    /**
+     * Settle with `p`, or reject as soon as the signal aborts: a wrapped fetch that ignores its
+     * AbortSignal still cannot keep the caller waiting past the timeout.
+     */
+    race<T>(p: Promise<T>): Promise<T> {
+      const out = new Promise<T>((resolve, reject) => {
+        const onAbort = (): void => reject(controller.signal.reason);
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener("abort", onAbort, { once: true });
+        p.then(
+          (v) => {
+            controller.signal.removeEventListener("abort", onAbort);
+            resolve(v);
+          },
+          (e: unknown) => {
+            controller.signal.removeEventListener("abort", onAbort);
+            reject(e);
+          },
+        );
+      });
+      out.then(done, done);
+      return out;
     },
   };
 }
@@ -126,6 +160,7 @@ export class DedupeTable {
           reject(abortReason(signal));
           if (group.waiters.size === 0) {
             if (this.groups.get(key) === group) this.groups.delete(key);
+            if (group.timer !== undefined) this.env.clearTimeout(group.timer);
             group.controller.abort(abortReason(signal));
           }
         };
@@ -141,7 +176,13 @@ export class DedupeTable {
     this.env.stats.network += 1;
     if (this.timeoutMs !== undefined) {
       const ms = this.timeoutMs;
-      group.timer = this.env.setTimeout(() => group.controller.abort(timeoutError(ms)), ms);
+      // On timeout, abort the request and fail every caller now: a wrapped fetch that ignores its
+      // signal must not keep them (or later callers joining this group) waiting.
+      group.timer = this.env.setTimeout(() => {
+        group.timer = undefined;
+        group.controller.abort(timeoutError(ms));
+        this.fail(key, group, timeoutError(ms));
+      }, ms);
     }
     // A base fetch that throws synchronously must not wedge this key: it rejects like any failure.
     const sent = attempt(() =>

@@ -73,7 +73,7 @@ const store = createStore({ cursor: 0, selection: [], counter: 0 }, rules, { sch
 ## Results
 
 The measured numbers in this section come from `results/mbb.json` and `results/bench.json`, produced by
-`npm run bench -- --full --out results/mbb.json` (seed 1234, 10 workload seeds; 67 s on the machine that
+`npm run bench -- --full --out results/mbb.json` (seed 1234, 10 workload seeds; 82 s on the machine that
 produced the committed files). Workload descriptions (event types, list size) are the benchmark's setup.
 
 **Fetch: 1,000 component mounts, simulated HTTP/1.1 API (6 connections, 30 ms RTT).**
@@ -90,7 +90,7 @@ Every method returned results identical to the unmerged answer for all 10,000 mo
 | Batch, 8 ms window                |                    49.9 |               135 kB |     38.3 ms |     42.3 ms |
 | Batch, 16 ms window               |                      30 |               109 kB |     45.1 ms |     51.8 ms |
 | Batch, 32 ms window               |                      20 |                90 kB |     58.9 ms |     70.1 ms |
-| **Self-tuning window (`"auto"`)** |                    58.1 |               134 kB |     44.2 ms |     51.7 ms |
+| **Self-tuning window (`"auto"`)** |                    51.3 |               129 kB |     43.5 ms |     51.3 ms |
 
 Latency is U-shaped in the window: very short windows still queue many requests behind the 6
 connections (1 ms has the worst batched p95, 83.6 ms), and long windows add their own delay. Bytes and
@@ -114,10 +114,10 @@ poor choice on the other:
 | No batching                         | 458.7 ms | 30.5 ms |
 | Fixed 4 ms (best fixed on HTTP/1.1) |  38.8 ms | 36.9 ms |
 | Fixed 8 ms                          |  42.3 ms | 41.9 ms |
-| Self-tuning (`"auto"`)              |  51.7 ms | 33.0 ms |
+| Self-tuning (`"auto"`)              |  51.3 ms | 33.0 ms |
 
 On HTTP/2 it learns that nothing queues (fitted b = 0) and mostly stops waiting, so it keeps the
-latency of no batching while sending 38% fewer bytes (188 kB vs 303 kB). On HTTP/1.1 it is 12.9 ms
+latency of no batching while sending 38% fewer bytes (188 kB vs 303 kB). On HTTP/1.1 it is 12.6 ms
 behind the best fixed window, because the first calls of each burst arrive before the rate estimate has
 caught up, so it opens a few tiny windows. That gap is reported as measured. The controller minimises
 latency; for minimum bytes, use a large fixed window.

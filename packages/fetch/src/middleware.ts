@@ -108,9 +108,7 @@ export function createInterceptor(
         if (c.dedupe) return dedupe.fetch(dedupeKey(method, url, init, c.vary), req, signal);
         stats.network += 1;
         const t = withTimeout(env, c.timeoutMs, signal);
-        const p = attempt(() => baseFetch(url.href, { ...init, method, signal: t.signal }));
-        p.then(t.done, t.done);
-        return p;
+        return t.race(attempt(() => baseFetch(url.href, { ...init, method, signal: t.signal })));
       };
       let controller: WindowController | undefined;
       if (c.batch.windowMs === "auto") {
@@ -166,9 +164,7 @@ export function createInterceptor(
     stats.network += 1;
     if (c.timeoutMs === undefined) return baseFetch(isRequest ? input : url.href, init);
     const t = withTimeout(env, c.timeoutMs, signal);
-    const p = attempt(() => baseFetch(isRequest ? input : url.href, { ...init, signal: t.signal }));
-    p.then(t.done, t.done);
-    return p;
+    return t.race(attempt(() => baseFetch(isRequest ? input : url.href, { ...init, signal: t.signal })));
   };
 
   // Like fetch itself, never throw synchronously (an invalid URL, a throwing rule key): reject instead.

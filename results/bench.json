@@ -105,11 +105,11 @@
       },
       {
         "method": "batch:auto",
-        "requests_per_1000": 58.1,
-        "bytes_per_1000": 133569.6,
+        "requests_per_1000": 51.3,
+        "bytes_per_1000": 129222.3,
         "identical": 1,
-        "p50_ms": 44.18,
-        "p95_ms": 51.71
+        "p50_ms": 43.48,
+        "p95_ms": 51.34
       }
     ],
     "http2": [
@@ -147,10 +147,10 @@
       },
       {
         "method": "batch:auto",
-        "requests_per_1000": 329.4,
-        "bytes_per_1000": 188293.8,
+        "requests_per_1000": 329.8,
+        "bytes_per_1000": 188396.3,
         "p50_ms": 30.94,
-        "p95_ms": 32.95,
+        "p95_ms": 32.96,
         "identical": 1
       }
     ]
@@ -234,37 +234,37 @@
       {
         "scheduler": "sync",
         "seconds": 3,
-        "updates": 10888,
-        "renders": 10887,
+        "updates": 15321,
+        "renders": 15320,
         "frames": 3,
         "droppedFrames": 177,
-        "longestFrameMs": 1916.0999999970197,
+        "longestFrameMs": 1483.2,
         "identical": true,
-        "updatesPerSecond": 3629
+        "updatesPerSecond": 5107
       },
       {
         "scheduler": "microtask",
         "seconds": 3,
-        "updates": 29907,
-        "renders": 451,
-        "frames": 173,
-        "droppedFrames": 7,
-        "longestFrameMs": 50,
+        "updates": 29985,
+        "renders": 495,
+        "frames": 177,
+        "droppedFrames": 3,
+        "longestFrameMs": 33.39999999999998,
         "identical": true,
-        "updatesPerSecond": 9969
+        "updatesPerSecond": 9995
       },
       {
         "scheduler": "frame",
         "seconds": 3,
-        "updates": 29915,
-        "renders": 179,
-        "frames": 180,
-        "droppedFrames": 0,
-        "longestFrameMs": 33.40000000000009,
+        "updates": 29977,
+        "renders": 173,
+        "frames": 174,
+        "droppedFrames": 6,
+        "longestFrameMs": 50,
         "identical": true,
-        "updatesPerSecond": 9972
+        "updatesPerSecond": 9992
       }
     ]
   },
-  "runtime_s": 66.5
+  "runtime_s": 81.7
 }

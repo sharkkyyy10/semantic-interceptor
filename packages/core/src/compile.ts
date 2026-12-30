@@ -114,6 +114,8 @@ export interface CompiledBatch extends Omit<BatchSpec, "op"> {
   readonly maxSize: number;
   readonly encode: "comma" | "repeat";
   readonly maxResponseBytes: number;
+  /** The rule's timeout, applied to the whole merged request including reading its body. */
+  readonly timeoutMs?: number;
 }
 
 export interface CompiledFetchRule {
@@ -191,6 +193,7 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
         op,
         maxSize: rule.batch.maxSize ?? 100,
         maxResponseBytes: rule.batch.maxResponseBytes ?? 10_000_000,
+        ...(rule.timeoutMs !== undefined ? { timeoutMs: rule.timeoutMs } : {}),
         encode: rule.batch.encode ?? "comma",
       };
     }

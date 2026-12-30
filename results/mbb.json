@@ -111,14 +111,14 @@
       "method": "ours:auto-window",
       "points": [
         {
-          "budget": 133569.6,
+          "budget": 129222.3,
           "quality": 1,
           "ci_low": 1,
           "ci_high": 1,
           "n": 10000,
-          "requests_per_1000": 58.1,
-          "p50_ms": 44.18,
-          "p95_ms": 51.71
+          "requests_per_1000": 51.3,
+          "p50_ms": 43.48,
+          "p95_ms": 51.34
         }
       ]
     }
