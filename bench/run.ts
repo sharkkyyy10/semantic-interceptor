@@ -68,6 +68,7 @@ async function main(): Promise<void> {
   const dedupe = await pooled({ kind: "dedupe" }, seeds);
   const ours: Array<Awaited<ReturnType<typeof pooled>>> = [];
   for (const w of windows) ours.push(await pooled({ kind: "batch", windowMs: w }, seeds));
+  const auto = await pooled({ kind: "batch", windowMs: "auto" }, seeds);
   const oursPoints = ours.map((p, i) => ({ ...point(p, SEED + i), window_ms: windows[i] as number }));
   oursPoints.sort((a, b) => a.budget - b.budget);
   // Equal budgets cannot form a strictly increasing front: keep the first of any tie.
@@ -81,7 +82,13 @@ async function main(): Promise<void> {
     p95_ms: number;
     identical: number;
   }>;
-  for (const m of [{ kind: "none" }, { kind: "dedupe" }, { kind: "batch", windowMs: 8 }] as Method[]) {
+  for (const m of [
+    { kind: "none" },
+    { kind: "dedupe" },
+    { kind: "batch", windowMs: 4 },
+    { kind: "batch", windowMs: 8 },
+    { kind: "batch", windowMs: "auto" },
+  ] as Method[]) {
     const p = await pooled(m, seeds, HTTP2);
     h2.push({
       method: p.name,
@@ -120,6 +127,7 @@ async function main(): Promise<void> {
       { method: "ours", points: front },
       { method: "baseline:no-interceptor", points: [point(none, SEED + 100)] },
       { method: "baseline:dedupe-only", points: [point(dedupe, SEED + 101)] },
+      { method: "ours:auto-window", points: [point(auto, SEED + 102)] },
     ],
     environment: env,
     generated_by: command,
@@ -136,7 +144,7 @@ async function main(): Promise<void> {
     fetch: {
       model: { http1: HTTP1, http2: { ...HTTP2, connections: "unlimited" } },
       seeds,
-      http1: [none, dedupe, ...ours].map((p) => ({
+      http1: [none, dedupe, ...ours, auto].map((p) => ({
         method: p.name,
         requests_per_1000: round(p.requestsPer1000, 1),
         bytes_per_1000: round(p.bytesPer1000, 1),

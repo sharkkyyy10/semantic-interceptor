@@ -83,7 +83,7 @@ test.describe("interactive figure", () => {
   test("results chart and tables are drawn from the committed result files", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#chart-pareto svg.chart")).toBeVisible();
-    await expect(page.locator("#mbb-table tbody tr")).toHaveCount(8);
+    await expect(page.locator("#mbb-table tbody tr")).toHaveCount(9);
     await expect(page.locator("#tel-table tbody tr").first()).toContainText("one beacon per event");
     await page.locator("#chart-pareto .pt").first().focus();
     await expect(page.locator("#chart-pareto .tooltip")).toBeVisible();

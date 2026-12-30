@@ -1,4 +1,5 @@
 import type { CompiledBatch } from "@semantic-interceptor/core";
+import type { WindowController } from "./adaptive.js";
 import { abortReason, attempt, type Env, safeCall } from "./dedupe.js";
 import { nextGroupId, type ProvenanceRecord, tagResponse } from "./provenance.js";
 import { withParam } from "./split.js";
@@ -91,6 +92,8 @@ export class Batcher {
       method: string,
       signal?: AbortSignal | null,
     ) => Promise<Response>,
+    /** Present when the rule's window is "auto". */
+    readonly controller?: WindowController,
   ) {}
 
   private mergedOf(members: readonly Member[]): readonly unknown[] {
@@ -106,6 +109,7 @@ export class Batcher {
     signal?: AbortSignal | null,
   ): Promise<Response> {
     if (signal?.aborted) return Promise.reject(abortReason(signal));
+    this.controller?.observeArrival(this.env.now());
     const m: Member = {
       ids,
       url: req.url,
@@ -155,7 +159,8 @@ export class Batcher {
     }
     if (fresh) {
       const f = fresh;
-      f.timer = this.env.setTimeout(() => this.flush(key, f), this.spec.windowMs);
+      const ms = this.spec.windowMs === "auto" ? (this.controller?.choose() ?? 0) : this.spec.windowMs;
+      f.timer = this.env.setTimeout(() => this.flush(key, f), ms);
     }
     return promise;
   }

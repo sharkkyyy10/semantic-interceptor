@@ -5,6 +5,7 @@ import {
   compile,
   type RulesConfig,
 } from "@semantic-interceptor/core";
+import { WindowController } from "./adaptive.js";
 import { Batcher, type BatchObserver } from "./batch.js";
 import { attempt, DedupeTable, type Env, type InterceptorStats, withTimeout } from "./dedupe.js";
 import type { ProvenanceRecord } from "./provenance.js";
@@ -32,6 +33,8 @@ export interface InterceptedFetch {
   readonly rules: CompiledRules;
   /** The wrapped fetch, for issuing requests that must not be merged (replays, shadow checks). */
   readonly base: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  /** Controllers of rules whose window is "auto", by rule name (inspect `.last` and `.model()`). */
+  readonly adaptive: ReadonlyMap<string, WindowController>;
 }
 
 interface RuleRuntime {
@@ -60,15 +63,32 @@ export function createInterceptor(
   options: InterceptorOptions = {},
 ): InterceptedFetch {
   const compiled = isCompiled(rules) ? rules : compile(rules, options.mode ? { mode: options.mode } : {});
-  const baseFetch =
+  const rawFetch =
     options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
+  // Every request the interceptor sends goes through this counter: adaptive windows learn the
+  // server's queueing from (requests in flight when sent, response time).
+  const adaptive = new Map<string, WindowController>();
+  let inflight = 0;
+  const now = options.now ?? (() => Date.now());
+  const baseFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const k = inflight;
+    const t0 = now();
+    inflight += 1;
+    const p = attempt(() => rawFetch(input, init));
+    const settle = (ok: boolean) => () => {
+      inflight -= 1;
+      if (ok) for (const c of adaptive.values()) c.observeResponse(k, now() - t0);
+    };
+    p.then(settle(true), settle(false));
+    return p;
+  };
   const stats: InterceptorStats = { calls: 0, network: 0, deduped: 0, batched: 0 };
   const env: Env = {
     base: baseFetch,
     setTimeout: options.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms)),
     clearTimeout:
       options.clearTimeout ?? ((h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>)),
-    now: options.now ?? (() => Date.now()),
+    now,
     stats,
     ...(options.onProvenance ? { onProvenance: options.onProvenance } : {}),
   };
@@ -92,7 +112,12 @@ export function createInterceptor(
         p.then(t.done, t.done);
         return p;
       };
-      batcher = new Batcher(env, c.name, c.batch, send);
+      let controller: WindowController | undefined;
+      if (c.batch.windowMs === "auto") {
+        controller = new WindowController({ maxMs: c.batch.autoMaxMs ?? 32 });
+        adaptive.set(c.name, controller);
+      }
+      batcher = new Batcher(env, c.name, c.batch, send, controller);
       if (options.onBatch) batcher.observer = options.onBatch;
     }
     return { compiled: c, dedupe, ...(batcher ? { batcher } : {}) };
@@ -149,7 +174,7 @@ export function createInterceptor(
   // Like fetch itself, never throw synchronously (an invalid URL, a throwing rule key): reject instead.
   const intercepted = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
     attempt(() => handle(input, init));
-  return Object.assign(intercepted, { stats, rules: compiled, base: baseFetch });
+  return Object.assign(intercepted, { stats, rules: compiled, base: rawFetch, adaptive });
 }
 
 /** Request options that change what a request means; requests differing in any of them never merge. */

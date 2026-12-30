@@ -102,6 +102,14 @@
         "identical": 1,
         "p50_ms": 58.88,
         "p95_ms": 70.09
+      },
+      {
+        "method": "batch:auto",
+        "requests_per_1000": 58.1,
+        "bytes_per_1000": 133569.6,
+        "identical": 1,
+        "p50_ms": 44.18,
+        "p95_ms": 51.71
       }
     ],
     "http2": [
@@ -122,11 +130,27 @@
         "identical": 1
       },
       {
+        "method": "batch:4ms",
+        "requests_per_1000": 80,
+        "bytes_per_1000": 124364.6,
+        "p50_ms": 34.57,
+        "p95_ms": 36.89,
+        "identical": 1
+      },
+      {
         "method": "batch:8ms",
         "requests_per_1000": 49.9,
         "bytes_per_1000": 108239,
         "p50_ms": 37.89,
         "p95_ms": 41.87,
+        "identical": 1
+      },
+      {
+        "method": "batch:auto",
+        "requests_per_1000": 329.4,
+        "bytes_per_1000": 188293.8,
+        "p50_ms": 30.94,
+        "p95_ms": 32.95,
         "identical": 1
       }
     ]
@@ -210,37 +234,37 @@
       {
         "scheduler": "sync",
         "seconds": 3,
-        "updates": 9213,
-        "renders": 9212,
-        "frames": 4,
-        "droppedFrames": 176,
-        "longestFrameMs": 2079.4,
+        "updates": 10888,
+        "renders": 10887,
+        "frames": 3,
+        "droppedFrames": 177,
+        "longestFrameMs": 1916.0999999970197,
         "identical": true,
-        "updatesPerSecond": 3071
+        "updatesPerSecond": 3629
       },
       {
         "scheduler": "microtask",
         "seconds": 3,
-        "updates": 29993,
-        "renders": 2282,
-        "frames": 181,
-        "droppedFrames": 0,
-        "longestFrameMs": 16.800000000000182,
+        "updates": 29907,
+        "renders": 451,
+        "frames": 173,
+        "droppedFrames": 7,
+        "longestFrameMs": 50,
         "identical": true,
-        "updatesPerSecond": 9998
+        "updatesPerSecond": 9969
       },
       {
         "scheduler": "frame",
         "seconds": 3,
-        "updates": 29998,
-        "renders": 181,
-        "frames": 181,
+        "updates": 29915,
+        "renders": 179,
+        "frames": 180,
         "droppedFrames": 0,
-        "longestFrameMs": 16.800000000000182,
+        "longestFrameMs": 33.40000000000009,
         "identical": true,
-        "updatesPerSecond": 9999
+        "updatesPerSecond": 9972
       }
     ]
   },
-  "runtime_s": 23
+  "runtime_s": 66.5
 }

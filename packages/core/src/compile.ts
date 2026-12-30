@@ -179,7 +179,13 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
       }
       if (rule.batch.maxResponseBytes !== undefined)
         positive(rule.batch.maxResponseBytes, `${rule.match}: maxResponseBytes`);
-      if (!(rule.batch.windowMs >= 0)) throw new RuleError(`${rule.match}: windowMs must be >= 0`);
+      if (
+        rule.batch.windowMs !== "auto" &&
+        !(typeof rule.batch.windowMs === "number" && rule.batch.windowMs >= 0)
+      ) {
+        throw new RuleError(`${rule.match}: windowMs must be >= 0 or "auto"`);
+      }
+      if (rule.batch.autoMaxMs !== undefined) positive(rule.batch.autoMaxMs, `${rule.match}: autoMaxMs`);
       batch = {
         ...rule.batch,
         op,

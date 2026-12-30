@@ -23,11 +23,12 @@ export interface Mbb {
 /** Validated categorical palette (paper surface): identity also carried by marker shape and direct labels. */
 export const SERIES: Record<
   string,
-  { color: string; shape: "circle" | "square" | "triangle"; label: string }
+  { color: string; shape: "circle" | "square" | "triangle" | "diamond"; label: string }
 > = {
   ours: { color: "#C2410C", shape: "circle", label: "Semantic Interceptor (batch windows)" },
   "baseline:no-interceptor": { color: "#2B6CB0", shape: "square", label: "No interceptor" },
   "baseline:dedupe-only": { color: "#4D7C0F", shape: "triangle", label: "Dedupe only" },
+  "ours:auto-window": { color: "#7C3AED", shape: "diamond", label: "Self-tuning window" },
 };
 
 const NS = "http://www.w3.org/2000/svg";
@@ -41,6 +42,8 @@ const el = (name: string, attrs: Record<string, string | number>, text?: string)
 function marker(shape: string, x: number, y: number, color: string): SVGElement {
   const common = { fill: color, stroke: "#FBFAF6", "stroke-width": 2 };
   if (shape === "square") return el("rect", { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2, ...common });
+  if (shape === "diamond")
+    return el("path", { d: `M${x} ${y - 7} L${x + 7} ${y} L${x} ${y + 7} L${x - 7} ${y} Z`, ...common });
   if (shape === "triangle")
     return el("path", { d: `M${x} ${y - 6} L${x + 6} ${y + 5} L${x - 6} ${y + 5} Z`, ...common });
   return el("circle", { cx: x, cy: y, r: 5.5, ...common });

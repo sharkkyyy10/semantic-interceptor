@@ -50,7 +50,14 @@ export interface BatchSpec {
   /** The operator that merges the lists. Must be associative, commutative and idempotent. */
   readonly op: OpRef;
   /** How long to wait for more requests before sending the merged one. */
-  readonly windowMs: number;
+  /**
+   * How long to wait for more requests before sending the merged one, or "auto": a controller learns
+   * from the traffic whether waiting pays (requests queue behind a connection pool) or not
+   * (multiplexed HTTP/2) and picks the window that minimises predicted latency.
+   */
+  readonly windowMs: number | "auto";
+  /** Largest window "auto" may choose. Default 32 ms. */
+  readonly autoMaxMs?: number;
   /** Maximum merged list length; extra requests start a new batch. Default 100. */
   readonly maxSize?: number;
   /** How the merged list is written back. Default "comma". */

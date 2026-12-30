@@ -34,7 +34,9 @@ interface Bench {
 const NAMES: Record<string, string> = {
   none: "No interceptor",
   dedupe: "Dedupe only",
+  "batch:4ms": "Semantic Interceptor, 4 ms",
   "batch:8ms": "Semantic Interceptor, 8 ms",
+  "batch:auto": "Self-tuning window",
 };
 
 function fill(id: string, rows: string[][]): void {

@@ -106,6 +106,21 @@
           "p95_ms": 426.63
         }
       ]
+    },
+    {
+      "method": "ours:auto-window",
+      "points": [
+        {
+          "budget": 133569.6,
+          "quality": 1,
+          "ci_low": 1,
+          "ci_high": 1,
+          "n": 10000,
+          "requests_per_1000": 58.1,
+          "p50_ms": 44.18,
+          "p95_ms": 51.71
+        }
+      ]
     }
   ],
   "environment": {

@@ -48,7 +48,7 @@ export function workload(seed: number, mounts = 1000): Mount[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
-export type Method = { kind: "none" } | { kind: "dedupe" } | { kind: "batch"; windowMs: number };
+export type Method = { kind: "none" } | { kind: "dedupe" } | { kind: "batch"; windowMs: number | "auto" };
 
 export interface FetchResult {
   method: string;
@@ -120,7 +120,12 @@ export async function runFetch(
   }
   await sim.run();
   const sorted = [...latencies].sort((a, b) => a - b);
-  const name = method.kind === "batch" ? `batch:${method.windowMs}ms` : method.kind;
+  const name =
+    method.kind === "batch"
+      ? method.windowMs === "auto"
+        ? "batch:auto"
+        : `batch:${method.windowMs}ms`
+      : method.kind;
   return {
     method: name,
     requests: api.stats.requests,
