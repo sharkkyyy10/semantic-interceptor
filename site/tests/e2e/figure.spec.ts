@@ -80,6 +80,20 @@ test.describe("interactive figure", () => {
     expect(Number(await out.getAttribute("data-differences"))).toBeGreaterThan(0);
   });
 
+  test("replicas lane: lossy edits diverge, anti-entropy converges to the correct state", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator("#rep-strategies")).toContainText("counter → contributions");
+    const badge = page.locator("#rep-badge");
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Edit on every tab" }).click();
+    await page.getByRole("button", { name: "Anti-entropy sync" }).click();
+    await expect(badge).toHaveAttribute("data-ok", "true");
+    await expect(badge).toContainText("converged ✓");
+    const texts = await page.locator("pre.replica").allTextContents();
+    expect(new Set(texts).size).toBe(1);
+  });
+
   test("results chart and tables are drawn from the committed result files", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#chart-pareto svg.chart")).toBeVisible();

@@ -31,6 +31,8 @@ export interface Store<S> {
   getState(): S;
   /** Queue an update at a dotted path. Its meaning comes from the path's operator (default: last). */
   update(path: string, input: unknown): void;
+  /** Replace the value at a path, ignoring its operator (used to install merged replica state). */
+  set(path: string, value: unknown): void;
   subscribe(listener: () => void): () => void;
   /** Apply queued updates now. */
   flush(): void;
@@ -129,7 +131,7 @@ export function createStore<S>(
     if (failure) throw failure.error;
   };
 
-  const update = (pathStr: string, input: unknown): void => {
+  const enqueue = (pathStr: string, input: unknown, forced?: AnyOperator): void => {
     stats.updates += 1;
     const path = pathStr.split(".").filter(Boolean);
     const key = path.join(".");
@@ -140,9 +142,14 @@ export function createStore<S>(
         break;
       }
     }
-    const op = byPath.get(key)?.op ?? (last as AnyOperator);
+    const op = forced ?? byPath.get(key)?.op ?? (last as AnyOperator);
     const lifted = op.lift(input);
-    const q = queue.get(key);
+    let q = queue.get(key);
+    // A raw set and an operator update on one path cannot share an accumulator: apply first.
+    if (q && q.op !== op) {
+      apply();
+      q = undefined;
+    }
     if (q) q.acc = op.combine(q.acc, lifted);
     else queue.set(key, { path, op, acc: lifted });
     if (!scheduled) {
@@ -153,7 +160,8 @@ export function createStore<S>(
 
   return {
     getState: () => state,
-    update,
+    update: (path, input) => enqueue(path, input),
+    set: (path, value) => enqueue(path, value, last as AnyOperator),
     subscribe(listener) {
       listeners.add(listener);
       return () => {

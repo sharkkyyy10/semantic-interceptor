@@ -205,3 +205,27 @@ describe("store hardening", () => {
     expect(s.getState().n).toBe(1);
   });
 });
+
+describe("store.set", () => {
+  it("replaces a value regardless of the path's operator, and mixes safely with updates", () => {
+    const s = createStore(
+      { n: 1 },
+      { state: [{ path: "n", op: "sum" }] },
+      { mode: "ci", schedule: () => undefined },
+    );
+    s.update("n", 2);
+    s.set("n", 10);
+    s.update("n", 5);
+    s.flush();
+    expect(s.getState().n).toBe(15);
+    const naive = createStore(
+      { n: 1 },
+      { state: [{ path: "n", op: "sum" }] },
+      { mode: "ci", schedule: sync },
+    );
+    naive.update("n", 2);
+    naive.set("n", 10);
+    naive.update("n", 5);
+    expect(naive.getState().n).toBe(15);
+  });
+});

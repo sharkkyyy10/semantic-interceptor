@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const PACKAGES = ["core", "fetch", "telemetry", "state", "react", "learn", "devtools"];
+const PACKAGES = ["core", "fetch", "telemetry", "state", "react", "learn", "devtools", "sync"];
 
 interface PackResult {
   name: string;

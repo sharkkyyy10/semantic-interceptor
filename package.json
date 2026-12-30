@@ -11,6 +11,7 @@
     "packages/react",
     "packages/learn",
     "packages/devtools",
+    "packages/sync",
     "site"
   ],
   "engines": {

@@ -149,6 +149,29 @@ Without folding, rendering every update starves the main thread: only 3,071 of t
 updates per second get through. In the deterministic simulation (`state.simulated`), 10,000 updates
 produce 60 renders with the frame scheduler, and the final state equals one-by-one application.
 
+## Cross-tab sync with derived CRDTs
+
+`@semantic-interceptor/sync` replicates a store across tabs (BroadcastChannel) or any transport. You
+write no CRDT code: each path's replication strategy is read off the algebraic properties its
+operator declares, which the compiler has already law-checked.
+
+| Operator properties         | Strategy                                                                                 | Examples                               |
+| --------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
+| commutative and idempotent  | join-semilattice: merge by `combine` (delta-state)                                       | `setUnion`, `max`, `min`, `hll`        |
+| commutative, not idempotent | per-replica versioned contributions: a G-counter generalised to any commutative monoid   | `sum`, `count`, `mean`, `tdigest`      |
+| not commutative             | grow-only log ordered by a hybrid logical clock; `last` and `first` compact to registers | `listConcat`, `patch`, `last`, `first` |
+
+A property test (300 random histories) runs three replicas with skewed clocks over a network that
+reorders, duplicates and drops 30% of messages, then does one anti-entropy round. Every replica must
+reach the same state, and the state must be right: the counter equals the sum of every increment, sets
+equal the union, and the log holds each entry exactly once. Mutation checks confirm the test fails if
+duplicate deliveries double-count or the log is folded in arrival order. Peers are untrusted:
+malformed deltas, wrong strategies, oversized state and clock stamps more than 60 s in the future are
+refused and reported.
+
+Limits: replicas must start from the same initial state; logs grow with every update (capped at
+100,000 entries per path), and there is no garbage collection of old log entries yet.
+
 ## Prior art
 
 Novelty status: close prior art exists. This project **builds on** it, and what is new is the
@@ -162,6 +185,13 @@ in shadow mode before they are trusted.
 - Traffic-based API discovery: Cloudflare API Shield's [API discovery](https://developers.cloudflare.com/api-shield/security/api-discovery/)
   and [schema learning](https://developers.cloudflare.com/api-shield/management-and-monitoring/endpoint-management/schema-learning/).
 - Merge provenance devtools build on browser devtools network panels and request-coalescing middleware.
+- Cross-tab sync builds on conflict-free replicated data types ([Shapiro et al., 2011](https://inria.hal.science/inria-00609399)),
+  delta-state CRDTs ([Almeida et al., 2018](https://arxiv.org/abs/1603.01529)) and hybrid logical clocks
+  ([Kulkarni et al., 2014](https://cse.buffalo.edu/tech-reports/2014-04.pdf)). What is new here is deriving the
+  strategy automatically from law-checked operator properties, including the generalised G-counter for any
+  commutative monoid.
+- The self-tuning window applies Little's law and an online least-squares latency model, standard
+  queueing tools, to choosing a batching delay.
 
 ## Honest limits
 
@@ -193,7 +223,7 @@ npm run bench -- --full --out results/mbb.json     # then copy results/*.json to
 npm run dev -w site                                # the site, with the devtools overlay (Shift+Alt+S)
 ```
 
-Packages: `@semantic-interceptor/core`, `fetch`, `telemetry`, `state`, `react`, `learn` and `devtools`
+Packages: `@semantic-interceptor/core`, `fetch`, `telemetry`, `state`, `react`, `learn`, `devtools` and `sync`
 (npm workspaces under `packages/`). See `CONTRIBUTING.md` and `SECURITY.md`. Cite with `CITATION.cff`.
 
 MIT licensed.

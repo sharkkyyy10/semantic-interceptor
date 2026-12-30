@@ -114,6 +114,29 @@
           </p>
           <ul class="rules" id="learn-list" aria-live="polite"></ul>
         </article>
+
+        <article class="lane" id="lane-replicas" aria-labelledby="rep-h">
+          <div class="lane-head">
+            <h3 id="rep-h">Replicas (cross-tab sync)</h3>
+            <div class="controls">
+              <button type="button" id="rep-edit">Edit on every tab</button>
+              <button type="button" id="rep-sync">Anti-entropy sync</button>
+              <button type="button" id="rep-reset">Reset</button>
+            </div>
+          </div>
+          <p class="lede">
+            Three replicas of one store on a network that loses 30% of messages, reorders and duplicates them.
+            Each path's CRDT is derived from its operator: lattices merge directly, commutative monoids become
+            per-replica contributions, the rest an ordered log.
+          </p>
+          <p class="mono view" id="rep-strategies"></p>
+          <div class="replicas">
+            <div><span class="caption">tab 1</span><pre class="mono replica" id="rep-1"></pre></div>
+            <div><span class="caption">tab 2</span><pre class="mono replica" id="rep-2"></pre></div>
+            <div><span class="caption">tab 3</span><pre class="mono replica" id="rep-3"></pre></div>
+          </div>
+          <p class="badge mono" id="rep-badge" aria-live="polite"></p>
+        </article>
       </section>
 
       <section aria-labelledby="abs-h">
@@ -248,6 +271,13 @@
             <a href="https://developers.cloudflare.com/api-shield/security/api-discovery/">API discovery</a> and
             <a href="https://developers.cloudflare.com/api-shield/management-and-monitoring/endpoint-management/schema-learning/">schema learning</a>.
           </li>
+          <li>
+            Cross-tab sync builds on CRDTs (<a href="https://inria.hal.science/inria-00609399">Shapiro et al.</a>),
+            delta-state CRDTs (<a href="https://arxiv.org/abs/1603.01529">Almeida et al.</a>) and hybrid logical
+            clocks (<a href="https://cse.buffalo.edu/tech-reports/2014-04.pdf">Kulkarni et al.</a>); new here is
+            deriving the strategy from law-checked operator properties.
+          </li>
+          <li>The self-tuning window applies Little's law and online least squares to the batching delay.</li>
         </ul>
       </section>
 

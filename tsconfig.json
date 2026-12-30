@@ -23,6 +23,9 @@
       "path": "packages/devtools"
     },
     {
+      "path": "packages/sync"
+    },
+    {
       "path": "tsconfig.tests.json"
     }
   ]

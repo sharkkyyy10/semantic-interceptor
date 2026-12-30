@@ -418,3 +418,24 @@ th {
 .provenance .badge {
   flex-basis: 100%;
 }
+.replicas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+  margin-top: var(--s1);
+}
+.replica {
+  margin: 0;
+  padding: var(--s1);
+  background: var(--paper);
+  border: 1px solid var(--grid);
+  border-radius: 4px;
+  font-size: var(--t-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .replicas {
+    grid-template-columns: 1fr;
+  }
+}

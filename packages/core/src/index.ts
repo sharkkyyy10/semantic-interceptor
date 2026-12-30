@@ -2,6 +2,7 @@
 export const VERSION = "0.1.0";
 
 export * from "./algebra.js";
+export * from "./carrier.js";
 export * from "./compile.js";
 export * from "./json.js";
 export * from "./laws.js";

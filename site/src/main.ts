@@ -6,6 +6,7 @@ import { type Mbb, renderResults } from "./charts";
 import { mockApi } from "./lab/api";
 import { initLearned } from "./lanes/learned";
 import { initNetwork, setFetchWrapper } from "./lanes/network";
+import { initReplicas } from "./lanes/replicas";
 import { initTelemetry } from "./lanes/telemetry";
 import { initUi } from "./lanes/ui";
 import { initMotion } from "./motion";
@@ -16,6 +17,7 @@ const runNetwork = initNetwork();
 initTelemetry();
 initUi();
 initLearned();
+initReplicas();
 
 async function loadResults(): Promise<void> {
   const [mbb, bench] = await Promise.all([
