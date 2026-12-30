@@ -11,8 +11,7 @@
       "!site/public/data",
       "!results",
       "!scripts/cf-assets.mjs",
-      "!scripts/validate_mbb.mjs",
-      "!worker/index.js"
+      "!scripts/validate_mbb.mjs"
     ]
   },
   "formatter": {

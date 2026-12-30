@@ -50,6 +50,29 @@ export function attempt<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * A signal that aborts when `parent` aborts or after `ms` milliseconds (with a TimeoutError).
+ * Call `done()` once the request settles to clear the timer.
+ */
+export function withTimeout(env: Env, ms: number | undefined, parent?: AbortSignal | null) {
+  const controller = new AbortController();
+  const onParent = (): void => controller.abort(parent?.reason);
+  if (parent?.aborted) onParent();
+  else parent?.addEventListener("abort", onParent, { once: true });
+  const timer = ms === undefined ? undefined : env.setTimeout(() => controller.abort(timeoutError(ms)), ms);
+  return {
+    signal: controller.signal,
+    done(): void {
+      if (timer !== undefined) env.clearTimeout(timer);
+      parent?.removeEventListener("abort", onParent);
+    },
+  };
+}
+
+export function timeoutError(ms: number): DOMException {
+  return new DOMException(`request timed out after ${ms} ms`, "TimeoutError");
+}
+
 export function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("This operation was aborted", "AbortError");
 }
@@ -65,6 +88,7 @@ interface Waiter {
 interface Group {
   readonly controller: AbortController;
   readonly waiters: Set<Waiter>;
+  timer?: unknown;
 }
 
 /**
@@ -78,6 +102,7 @@ export class DedupeTable {
   constructor(
     private readonly env: Env,
     private readonly ruleName: string,
+    private readonly timeoutMs?: number,
   ) {}
 
   get inflight(): number {
@@ -91,7 +116,7 @@ export class DedupeTable {
   ): Promise<Response> {
     if (signal?.aborted) return Promise.reject(abortReason(signal));
     const existing = this.groups.get(key);
-    const group = existing ?? { controller: new AbortController(), waiters: new Set<Waiter>() };
+    const group: Group = existing ?? { controller: new AbortController(), waiters: new Set<Waiter>() };
     const promise = new Promise<Response>((resolve, reject) => {
       const waiter: Waiter = { resolve, reject, url: req.url, method: req.method };
       group.waiters.add(waiter);
@@ -114,6 +139,10 @@ export class DedupeTable {
     }
     this.groups.set(key, group);
     this.env.stats.network += 1;
+    if (this.timeoutMs !== undefined) {
+      const ms = this.timeoutMs;
+      group.timer = this.env.setTimeout(() => group.controller.abort(timeoutError(ms)), ms);
+    }
     // A base fetch that throws synchronously must not wedge this key: it rejects like any failure.
     const sent = attempt(() =>
       this.env.base(req.url, { ...req.init, method: req.method, signal: group.controller.signal }),
@@ -127,6 +156,7 @@ export class DedupeTable {
 
   private release(key: string, group: Group): Waiter[] {
     if (this.groups.get(key) === group) this.groups.delete(key);
+    if (group.timer !== undefined) this.env.clearTimeout(group.timer);
     const live = [...group.waiters];
     group.waiters.clear();
     for (const w of live) w.detach?.();

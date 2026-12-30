@@ -160,6 +160,8 @@ done
 [[ "$ok" == 1 ]] || die "home page did not come up at $URL"
 # grep without -q: with pipefail, grep -q exiting early can fail a passing check (curl gets SIGPIPE)
 curl -fsS "$URL/healthz" | grep -x "ok" >/dev/null || die "/healthz failed"
+curl -fsS -o /dev/null -D - "$URL/" | grep -i "^x-content-type-options: nosniff" >/dev/null || die "security headers missing"
+curl -fsS -o /dev/null -D - "$URL/" | grep -i "^content-security-policy:.*frame-ancestors" >/dev/null || die "CSP header missing"
 curl -fsS -H "Sec-Fetch-Mode: navigate" -H "Accept: text/html" "$URL/__spa/route/check" | grep "<title>$DISPLAY_NAME" >/dev/null \
   || die "SPA route fallback failed"
 for p in $SMOKE_PATHS; do

@@ -191,3 +191,20 @@ describe("mismatched or extreme sketches in payloads", () => {
     expect(invalid).toHaveLength(3);
   });
 });
+
+describe("ingestion limits", () => {
+  it("rejects a payload with too many batches, whole", () => {
+    const compiled = createBatcher(
+      { telemetry: [{ event: "e", fold: { count: "count" } }] },
+      { mode: "ci", transport: memoryTransport(), ...quiet },
+    ).rules;
+    const batches = Array.from({ length: 11 }, () => ({ event: "e", n: 1, fields: { count: 1 } }));
+    const invalid: string[] = [];
+    const out = mergePayloads(compiled, [{ v: 1, t0: 0, t1: 0, raw: [], batches }], {
+      maxBatchesPerPayload: 10,
+      onInvalid: (i) => invalid.push(i.reason),
+    });
+    expect(out.size).toBe(0);
+    expect(invalid).toEqual(["more than 10 batches"]);
+  });
+});

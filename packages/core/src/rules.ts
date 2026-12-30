@@ -38,6 +38,8 @@ export interface FetchRule {
    * batch operator is declared idempotent; otherwise compilation fails.
    */
   readonly allowUnsafe?: boolean;
+  /** Abort the network request after this many milliseconds; every caller gets a TimeoutError. */
+  readonly timeoutMs?: number;
   /** Free-form provenance (learned rules record sample counts and dates here). */
   readonly provenance?: string;
 }
@@ -53,6 +55,8 @@ export interface BatchSpec {
   readonly maxSize?: number;
   /** How the merged list is written back. Default "comma". */
   readonly encode?: "comma" | "repeat";
+  /** Largest merged response accepted, in bytes; larger ones fail every caller. Default 10 MB. */
+  readonly maxResponseBytes?: number;
   /** Extract one caller's part of the merged JSON response. */
   readonly split: (response: unknown, ids: readonly string[]) => unknown;
 }

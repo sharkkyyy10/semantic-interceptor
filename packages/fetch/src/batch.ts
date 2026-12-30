@@ -45,6 +45,31 @@ export type BatchObserver = (info: {
   readonly sent: string;
 }) => void;
 
+/** The body as bytes, or undefined once it exceeds `cap` (the rest is not read). */
+async function readCapped(res: Response, cap: number): Promise<ArrayBuffer | undefined> {
+  const reader = res.body?.getReader();
+  if (!reader) return new ArrayBuffer(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > cap) {
+      void reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return all.buffer;
+}
+
 /** Statuses whose responses must not carry a body (Fetch standard). */
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 
@@ -185,7 +210,14 @@ export class Batcher {
   }
 
   private async distribute(live: Member[], res: Response, rec: ProvenanceRecord): Promise<void> {
-    const body = await res.arrayBuffer();
+    const body = await readCapped(res, this.spec.maxResponseBytes);
+    if (body === undefined) {
+      const err = new BatchSplitError(
+        `${this.ruleName}: merged response exceeds ${this.spec.maxResponseBytes} bytes`,
+      );
+      for (const m of live) this.finish(m, undefined, err);
+      return;
+    }
     const headers = new Headers(res.headers);
     headers.delete("content-length");
     headers.delete("content-encoding");

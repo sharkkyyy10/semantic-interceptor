@@ -106,7 +106,11 @@ export const groupKey = (event: string, key?: string): string =>
 export function mergePayloads(
   rules: CompiledRules,
   payloads: readonly unknown[],
-  options: { onInvalid?: (info: InvalidBatch) => void } = {},
+  options: {
+    onInvalid?: (info: InvalidBatch) => void;
+    /** Payloads with more batches than this are rejected whole (bounds work per payload). Default 1,000. */
+    maxBatchesPerPayload?: number;
+  } = {},
 ): Map<string, Summary> {
   const out = new Map<string, Summary>();
   const invalid = (info: InvalidBatch): void => {
@@ -120,6 +124,10 @@ export function mergePayloads(
     const p = raw as Partial<Payload> | null;
     if (p === null || typeof p !== "object" || p.v !== 1 || !Array.isArray(p.batches)) {
       invalid({ payload: pi, reason: "not a version 1 payload" });
+      return;
+    }
+    if (p.batches.length > (options.maxBatchesPerPayload ?? 1000)) {
+      invalid({ payload: pi, reason: `more than ${options.maxBatchesPerPayload ?? 1000} batches` });
       return;
     }
     p.batches.forEach((rawBatch, bi) => {

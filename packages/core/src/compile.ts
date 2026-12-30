@@ -66,6 +66,13 @@ export class RuleError extends Error {
   }
 }
 
+/** A positive, finite number, or a RuleError. */
+function positive(v: number, what: string): number {
+  if (!(typeof v === "number" && Number.isFinite(v) && v > 0))
+    throw new RuleError(`${what} must be a positive number`);
+  return v;
+}
+
 /** Default mode: `ci` when CI=true, `prod` when NODE_ENV=production, otherwise `dev`. */
 export function defaultMode(): CompileMode {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -106,6 +113,7 @@ export interface CompiledBatch extends Omit<BatchSpec, "op"> {
   readonly op: AnyOperator;
   readonly maxSize: number;
   readonly encode: "comma" | "repeat";
+  readonly maxResponseBytes: number;
 }
 
 export interface CompiledFetchRule {
@@ -113,6 +121,7 @@ export interface CompiledFetchRule {
   readonly name: string;
   readonly matcher: CompiledMatcher;
   readonly dedupe: boolean;
+  readonly timeoutMs?: number;
   /** Headers that distinguish requests, or "*" for all of them (the default). */
   readonly vary: readonly string[] | "*";
   readonly batch?: CompiledBatch;
@@ -162,11 +171,20 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
       if (!Array.isArray(op.lift(["1"]))) {
         throw new RuleError(`${rule.match}: batch operator "${op.name}" must merge into a list of ids`);
       }
+      if (
+        rule.batch.maxSize !== undefined &&
+        !(Number.isInteger(rule.batch.maxSize) && rule.batch.maxSize >= 1)
+      ) {
+        throw new RuleError(`${rule.match}: maxSize must be a whole number >= 1`);
+      }
+      if (rule.batch.maxResponseBytes !== undefined)
+        positive(rule.batch.maxResponseBytes, `${rule.match}: maxResponseBytes`);
       if (!(rule.batch.windowMs >= 0)) throw new RuleError(`${rule.match}: windowMs must be >= 0`);
       batch = {
         ...rule.batch,
         op,
         maxSize: rule.batch.maxSize ?? 100,
+        maxResponseBytes: rule.batch.maxResponseBytes ?? 10_000_000,
         encode: rule.batch.encode ?? "comma",
       };
     }
@@ -185,6 +203,9 @@ export function compile(rules: RulesConfig, options: { mode?: CompileMode } = {}
       name: rule.match,
       matcher,
       dedupe: rule.dedupe ?? !unsafe,
+      ...(rule.timeoutMs !== undefined
+        ? { timeoutMs: positive(rule.timeoutMs, `${rule.match}: timeoutMs`) }
+        : {}),
       vary: rule.vary ? rule.vary.map((h) => h.toLowerCase()) : "*",
       ...(batch ? { batch } : {}),
     };

@@ -6,7 +6,7 @@ import {
   type RulesConfig,
 } from "@semantic-interceptor/core";
 import { Batcher, type BatchObserver } from "./batch.js";
-import { attempt, DedupeTable, type Env, type InterceptorStats } from "./dedupe.js";
+import { attempt, DedupeTable, type Env, type InterceptorStats, withTimeout } from "./dedupe.js";
 import type { ProvenanceRecord } from "./provenance.js";
 import { listParam, withoutParam } from "./split.js";
 
@@ -75,7 +75,7 @@ export function createInterceptor(
   const baseUrl = options.baseUrl ?? defaultBase();
 
   const runtimes: RuleRuntime[] = compiled.fetch.map((c) => {
-    const dedupe = new DedupeTable(env, c.name);
+    const dedupe = new DedupeTable(env, c.name, c.timeoutMs);
     let batcher: Batcher | undefined;
     if (c.batch) {
       const send = (
@@ -87,7 +87,10 @@ export function createInterceptor(
         const req = { method, url: url.href, init };
         if (c.dedupe) return dedupe.fetch(dedupeKey(method, url, init, c.vary), req, signal);
         stats.network += 1;
-        return baseFetch(url.href, { ...init, method, ...(signal ? { signal } : {}) });
+        const t = withTimeout(env, c.timeoutMs, signal);
+        const p = attempt(() => baseFetch(url.href, { ...init, method, signal: t.signal }));
+        p.then(t.done, t.done);
+        return p;
       };
       batcher = new Batcher(env, c.name, c.batch, send);
       if (options.onBatch) batcher.observer = options.onBatch;
@@ -136,7 +139,11 @@ export function createInterceptor(
       );
     }
     stats.network += 1;
-    return baseFetch(isRequest ? input : url.href, init);
+    if (c.timeoutMs === undefined) return baseFetch(isRequest ? input : url.href, init);
+    const t = withTimeout(env, c.timeoutMs, signal);
+    const p = attempt(() => baseFetch(isRequest ? input : url.href, { ...init, signal: t.signal }));
+    p.then(t.done, t.done);
+    return p;
   };
 
   // Like fetch itself, never throw synchronously (an invalid URL, a throwing rule key): reject instead.
