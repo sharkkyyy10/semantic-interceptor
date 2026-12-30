@@ -214,6 +214,13 @@ in shadow mode before they are trusted.
 The library sends nothing on its own: requests go only through the `fetch` and transport you pass in. The
 site runs every lane against in-page mocks and loads only its own files.
 
+## Deployment security
+
+The site is served through a worker that adds a strict Content-Security-Policy header (no inline
+styles or scripts, `frame-ancestors 'none'`, `form-action 'none'`), HSTS, `nosniff`, `DENY` framing,
+a restrictive Permissions-Policy and COOP. An e2e test uses every lane under these exact headers and
+expects no CSP violation, and the deploy smoke test fails if the headers go missing.
+
 ## Development
 
 ```bash
